@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import Order from '../models/Order.js';
 import Enrollment from '../models/Enrollment.js';
+import { getClientOrigins } from './clientOrigins.js';
 
 const STRIPE_API = 'https://api.stripe.com/v1';
 
@@ -33,13 +34,12 @@ export function resolvePromo(code) {
 }
 
 export function allowedOrigin(req) {
-  const configured = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const configured = getClientOrigins();
   const requestOrigin = req?.headers?.origin;
   if (requestOrigin && configured.includes(requestOrigin)) return requestOrigin;
-  return configured[0] || 'http://localhost:5173';
+  if (configured.length) return configured[0];
+  if (process.env.NODE_ENV !== 'production') return 'http://localhost:5173';
+  throw new Error('Set CLIENT_ORIGIN to the public application origin before enabling Stripe checkout.');
 }
 
 /**

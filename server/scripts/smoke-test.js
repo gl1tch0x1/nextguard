@@ -94,6 +94,23 @@ async function run() {
   const loginBody = await login.json();
   check('demo administrator can sign in', login.ok && loginBody.user?.role === 'administrator');
 
+  if (process.env.VERCEL === '1') {
+    const cookie = login.headers.get('set-cookie')?.split(';', 1)[0];
+    const upload = await fetch(`${base}/upload`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(cookie ? { Cookie: cookie } : {})
+      },
+      body: JSON.stringify({ image: 'data:image/png;base64,not-used' })
+    });
+    const uploadBody = await upload.json();
+    check(
+      'Vercel uploads fail explicitly without Blob storage',
+      upload.status === 503 && /storage is not configured/i.test(uploadBody.error || '')
+    );
+  }
+
   const reset = await fetch(`${base}/auth/reset-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

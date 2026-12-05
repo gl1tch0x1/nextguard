@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { put } from '@vercel/blob';
 import sharp from 'sharp';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
@@ -12,10 +13,11 @@ const uploadsDir = path.resolve(__dirname, '../uploads');
 const MAX_BYTES = 15 * 1024 * 1024;
 const ALLOWED_IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp', 'gif', 'avif', 'tiff']);
 
-// Ensure uploads directory exists
-fs.mkdir(uploadsDir, { recursive: true }).catch(err => {
-  console.error('[UPLOAD] Failed to ensure uploads directory:', err.message);
-});
+if (process.env.VERCEL !== '1') {
+  fs.mkdir(uploadsDir, { recursive: true }).catch(err => {
+    console.error('[UPLOAD] Failed to ensure uploads directory:', err.message);
+  });
+}
 
 // Security: Restrict uploads to specific trusted domains
 const ALLOWED_DOMAINS = new Set([
@@ -141,8 +143,18 @@ async function storeWebp(buffer, prefix) {
   const normalized = await normalizeImage(buffer);
   const cleanPrefix = String(prefix || 'asset').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30) || 'img';
   const fileName = `${cleanPrefix}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.webp`;
+
+  if (process.env.VERCEL === '1') {
+    const blob = await put(`uploads/${fileName}`, normalized, {
+      access: 'public',
+      addRandomSuffix: false,
+      contentType: 'image/webp'
+    });
+    return { fileName, size: normalized.length, url: blob.url };
+  }
+
   await fs.writeFile(path.join(uploadsDir, fileName), normalized);
-  return { fileName, size: normalized.length };
+  return { fileName, size: normalized.length, url: `/uploads/${fileName}` };
 }
 
 /**
@@ -152,6 +164,10 @@ async function storeWebp(buffer, prefix) {
  */
 router.post('/', requireAuth, requireRole('administrator', 'instructor'), async (req, res, next) => {
   try {
+    if (process.env.VERCEL === '1' && !process.env.BLOB_READ_WRITE_TOKEN) {
+      return res.status(503).json({ error: 'Persistent image storage is not configured.' });
+    }
+
     const { image, url, name = 'asset' } = req.body || {};
 
     if (url && typeof url === 'string') {
@@ -162,7 +178,7 @@ router.post('/', requireAuth, requireRole('administrator', 'instructor'), async 
         const buffer = await safeFetchImage(target);
         const stored = await storeWebp(buffer, gDriveId ? `gdrive_${gDriveId}` : 'ext');
         return res.status(201).json({
-          url: `/uploads/${stored.fileName}`,
+          url: stored.url,
           format: 'webp',
           size: stored.size,
           source: gDriveId ? 'google-drive' : 'external-url'
@@ -191,7 +207,7 @@ router.post('/', requireAuth, requireRole('administrator', 'instructor'), async 
     const stored = await storeWebp(buffer, name);
 
     return res.status(201).json({
-      url: `/uploads/${stored.fileName}`,
+      url: stored.url,
       format: 'webp',
       size: stored.size,
       fileName: stored.fileName

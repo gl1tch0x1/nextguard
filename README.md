@@ -262,3 +262,16 @@ npm test
 5. If Stripe is enabled, point the Stripe webhook at `https://security.example.com/api/payments/stripe/webhook` and subscribe to `checkout.session.completed`.
 
 > Never deploy with `ENABLE_DEMO_ACCOUNTS=true`, `ENABLE_DEMO_CHECKOUT=true`, a development `JWT_SECRET`, or the sample demo passwords. The API refuses to start in production without a JWT secret of at least 32 characters.
+
+## Vercel Deployment
+
+The root `vercel.json` deploys the Vite app as the `client` service and the Express API as `server`. Requests under `/api/` go to the API; all other paths go to the client. The browser uses same-origin `/api` requests, so no service binding is needed.
+
+Configure these Vercel environment variables:
+
+- `MONGODB_URI`: production MongoDB connection string.
+- `JWT_SECRET`: random secret of at least 32 characters.
+- `CLIENT_ORIGIN`: comma-separated allowed public origins, including the production custom domain when used. Vercel's own deployment URL is also allowed automatically.
+- `BLOB_READ_WRITE_TOKEN`: provided by a Vercel Blob store linked to the project. The API uses it to persist uploaded images; uploads fail explicitly if storage is not configured.
+
+Set the Vercel Blob store to public access because uploaded images are served directly in the public site. Existing images in `client/public/uploads` ship with the frontend; new uploads are stored in Blob rather than the function's temporary filesystem. Use `vercel dev` to run the services together locally.

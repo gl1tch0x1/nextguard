@@ -30,10 +30,11 @@ import compression from 'compression';
 import { notFound, errorHandler } from './middleware/notFound.js';
 import { verifyCsrfHeader } from './middleware/auth.js';
 import { stripeWebhookHandler } from './lib/payments.js';
+import { getClientOrigins } from './lib/clientOrigins.js';
 
 const app = express();
 const port = Number(process.env.PORT) || 5001;
-const origins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean);
+const origins = getClientOrigins();
 if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) throw new Error('Set JWT_SECRET to a random secret of at least 32 characters before production start.');
 app.use(compression());
 app.disable('x-powered-by');

@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { getDemoUser, isDemoUserId } from '../lib/demoAccount.js';
+import { getClientOrigins } from '../lib/clientOrigins.js';
 
 const cookieName = 'nexguard_session';
 
@@ -113,10 +114,7 @@ export function verifyCsrfHeader(req, res, next) {
 
   const normalizeOrigin = (value) => String(value || '').trim().replace(/\/+$/, '');
   const origin = normalizeOrigin(req.headers.origin);
-  const clientOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
-    .split(',')
-    .map(normalizeOrigin)
-    .filter(Boolean);
+  const clientOrigins = getClientOrigins().map(normalizeOrigin);
 
   const isProduction = process.env.NODE_ENV === 'production';
 
