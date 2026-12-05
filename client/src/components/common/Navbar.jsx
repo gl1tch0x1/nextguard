@@ -149,7 +149,9 @@ export default function Navbar({ onOpenPlatform }) {
           <button
             type="button"
             className="hud-mobile-toggle"
-            aria-label="Toggle Navigation Menu"
+            aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-navigation"
             onClick={() => setMenuOpen(!menuOpen)}
           >
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
@@ -159,7 +161,7 @@ export default function Navbar({ onOpenPlatform }) {
 
       {/* Mobile Drawer */}
       {menuOpen && (
-        <div className="hud-mobile-drawer">
+        <div className="hud-mobile-drawer" id="mobile-navigation">
           <div className="mobile-drawer-links">
             {navLinks.map((item) => (
               <a
