@@ -71,7 +71,7 @@ export default function ContactSection({ preselectedService }) {
         <div className="container cta-inner">
           <div>
             <div className="eyebrow">
-              <span className="eyebrow-line" /> YOUR NEXT STEP / 06
+              <span className="eyebrow-line" /> YOUR NEXT STEP
             </div>
             <h2>
               Have a system to secure<br />
@@ -91,7 +91,7 @@ export default function ContactSection({ preselectedService }) {
         <div className="container contact-layout">
           <div className="contact-copy">
             <div className="eyebrow">
-              <span className="eyebrow-line" /> CONTACT / 07
+              <span className="eyebrow-line" /> CONTACT
             </div>
             <h2>
               Tell us what<br />

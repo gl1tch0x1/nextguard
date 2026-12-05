@@ -56,7 +56,7 @@ export default function ResearchSection({
         <div className="section-heading">
           <div>
             <div className="eyebrow">
-              <span className="eyebrow-line" /> RESEARCH & LABS / {String(publishedResearch.length).padStart(2, '0')}
+              <span className="eyebrow-line" /> RESEARCH & LABS
             </div>
             <h2>
               Build. Break safely.<br />
@@ -130,13 +130,9 @@ export default function ResearchSection({
                   aria-label={`Read research paper: ${p.title}`}
                 >
                   <div className="project-top">
-                    <div className="project-icon">
-                      <Icon size={21} />
-                    </div>
-                    <span>{number} / RESEARCH</span>
-                    <ArrowUpRight size={16} className="project-arrow-icon" />
+                    <span className="project-category-text">{category}</span>
+                    <ArrowUpRight size={15} className="project-arrow-icon" />
                   </div>
-                  <span className="project-label">{category}</span>
                   <h3>{p.title}</h3>
                   <p>{p.summary}</p>
                   {p.tags && p.tags.length > 0 && (

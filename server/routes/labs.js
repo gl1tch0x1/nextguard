@@ -3,12 +3,16 @@ import mongoose from 'mongoose';
 import Lab from '../models/Lab.js';
 import LabSession from '../models/LabSession.js';
 import { requireAuth } from '../middleware/auth.js';
+import { fallbackLabs } from '../lib/fallbackContent.js';
 
 const router = Router();
 router.use(requireAuth);
 
 router.get('/', async (req, res, next) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({ labs: fallbackLabs.map(l => ({ ...l, session: null })) });
+    }
     const isStaff = ['administrator', 'instructor'].includes(req.user?.role);
     const includeDrafts = req.query.includeDrafts === 'true' && isStaff;
     const filter = includeDrafts ? {} : { published: true };
@@ -27,7 +31,7 @@ router.get('/', async (req, res, next) => {
 
     res.json({ labs: labsWithSessions });
   } catch (e) {
-    next(e);
+    res.json({ labs: fallbackLabs.map(l => ({ ...l, session: null })) });
   }
 });
 

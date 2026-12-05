@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LockKeyhole, CheckCircle2 } from 'lucide-react';
+import { LockKeyhole, CheckCircle2, ArrowLeft } from 'lucide-react';
 
 export default function LabDetailView({ lab, onBack, onSaveLab }) {
   const [notes, setNotes] = useState(lab?.session?.notes || '');
@@ -19,7 +19,7 @@ export default function LabDetailView({ lab, onBack, onSaveLab }) {
   return (
     <>
       <button className="platform-back" onClick={onBack}>
-        ← Back to labs
+        <ArrowLeft size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} /> Back to labs
       </button>
 
       <div className="platform-lab-detail">

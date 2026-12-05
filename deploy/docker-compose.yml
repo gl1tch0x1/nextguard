@@ -4,10 +4,12 @@ services:
     restart: unless-stopped
     env_file: ../server/.env
     environment:
-      PORT: 5000
+      PORT: 5001
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:?Set CLIENT_ORIGIN to the public HTTPS origin}
       TRUST_PROXY: "1"
-    expose: ["5000"]
+    expose: ["5001"]
+    volumes:
+      - uploads:/app/uploads
     networks: [appnet]
     logging:
       driver: json-file
@@ -23,6 +25,8 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
+volumes:
+  uploads:
 networks:
   appnet:
     driver: bridge

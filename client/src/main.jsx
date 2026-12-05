@@ -14,6 +14,7 @@ import Footer from './components/common/Footer.jsx';
 import WishlistCartDrawer from './components/common/WishlistCartDrawer.jsx';
 import HeroSection from './components/public/HeroSection.jsx';
 import ServicesSection from './components/public/ServicesSection.jsx';
+import ProjectsSection from './components/public/ProjectsSection.jsx';
 import ServiceDetailPage from './components/public/ServiceDetailPage.jsx';
 import ApproachSection from './components/public/ApproachSection.jsx';
 import AcademySection from './components/academy/AcademySection.jsx';
@@ -359,6 +360,7 @@ function App() {
               onRetry={fetchServices}
               onSelectService={handleSelectService}
             />
+            <ProjectsSection onScopeProject={handleScopeService} />
             <ApproachSection />
             <AcademySection
               courses={courses}

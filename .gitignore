@@ -16,5 +16,6 @@ server/.env
 server/.env.*
 client/.env
 client/.env.*
+server/data/
 backend/
 frontend/

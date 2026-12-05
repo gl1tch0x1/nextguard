@@ -91,6 +91,7 @@ export default function Platform({ onClose, initialCourse = null }) {
   const [adminLabs, setAdminLabs] = useState([]);
   const [services, setServices] = useState([]);
   const [research, setResearch] = useState([]);
+  const [orders, setOrders] = useState([]);
   const [users, setUsers] = useState([]);
 
   // Active items
@@ -120,14 +121,27 @@ export default function Platform({ onClose, initialCourse = null }) {
           apiRequest('/admin/overview').then((d) => setOverview(d || null)),
           apiRequest('/admin/inquiries').then((d) => setInquiries(d.inquiries || [])),
           apiRequest('/admin/users').then((d) => setUsers(d.users || [])),
-          apiRequest('/courses?includeDrafts=true').then((d) => setAdminCourses(d.courses || [])),
-          apiRequest('/labs?includeDrafts=true').then((d) => setAdminLabs(d.labs || [])),
-          apiRequest('/services').then((d) => setServices(d.services || [])),
-          apiRequest('/research?includeDrafts=true').then((d) => setResearch(d.research || []))
+          apiRequest('/admin/courses').then((d) => setAdminCourses(d.courses || [])),
+          apiRequest('/admin/labs').then((d) => setAdminLabs(d.labs || [])),
+          apiRequest('/admin/services').then((d) => setServices(d.services || [])),
+          apiRequest('/admin/research').then((d) => setResearch(d.research || [])),
+          apiRequest('/admin/orders').then((d) => setOrders(d.orders || [])),
+          apiRequest('/admin/stats/orders').then((d) => {
+            if (overview) {
+              setOverview({ ...overview, orderStats: d });
+            }
+          })
         );
       }
 
-      await Promise.allSettled(promises);
+      const results = await Promise.allSettled(promises);
+      
+      // Check for failed requests and report them
+      const failedRequests = results.filter(r => r.status === 'rejected');
+      if (failedRequests.length > 0) {
+        const errors = failedRequests.map(f => f.reason?.message || 'Unknown error').join('; ');
+        showToast(`Some data failed to load: ${errors}`, 'error');
+      }
     } catch (err) {
       showToast(err.message || 'Failed to sync platform records.', 'error');
     } finally {
@@ -221,14 +235,14 @@ export default function Platform({ onClose, initialCourse = null }) {
         <header className="platform-header">
           <div className="platform-brand">
             <span className="brand-shield-glow">
-              <ShieldCheck size={22} />
+              <ShieldCheck size={20} />
             </span>
             <div>
               <div className="brand-title-wrap">
-                <b>NEXGUARD COMMAND</b>
-                <span className="version-pill">v2.0 PRO</span>
+                <b>NEXGUARD</b>
+                <span className="platform-env-badge">ENTERPRISE</span>
               </div>
-              <small>ENTERPRISE CYBERSECURITY PLATFORM</small>
+              <small>SECURITY PLATFORM & ACADEMY</small>
             </div>
           </div>
 
@@ -245,7 +259,7 @@ export default function Platform({ onClose, initialCourse = null }) {
                     }}
                     title="Operations Command"
                   >
-                    <Command size={14} /> Operations Command
+                    <Command size={13} /> Operations Command
                   </button>
                 )}
 
@@ -256,9 +270,9 @@ export default function Platform({ onClose, initialCourse = null }) {
                     setActiveCourse(null);
                     setActiveLab(null);
                   }}
-                  title="Instructor View"
+                  title="Instructor Studio"
                 >
-                  <Sliders size={14} /> Instructor View
+                  <Sliders size={13} /> Instructor Studio
                 </button>
 
                 <button
@@ -268,9 +282,9 @@ export default function Platform({ onClose, initialCourse = null }) {
                     setActiveCourse(null);
                     setActiveLab(null);
                   }}
-                  title="Student View"
+                  title="Student Workspace"
                 >
-                  <GraduationCap size={14} /> Student View
+                  <GraduationCap size={13} /> Student Workspace
                 </button>
               </div>
             )}
@@ -498,41 +512,13 @@ export default function Platform({ onClose, initialCourse = null }) {
                 </>
               )}
 
-              {/* Quick Jump Bar for Focused Mode */}
-              {menuLayout === 'focused' && (isAdmin || isInstructor) && (
-                <div className="platform-quick-switch-box">
-                  {currentMode !== 'admin' && isAdmin && (
-                    <button
-                      className="btn-quick-switch"
-                      onClick={() => setTab('admin')}
-                    >
-                      <Command size={13} /> Operations Command
-                    </button>
-                  )}
-                  {currentMode !== 'instructor' && isInstructor && (
-                    <button
-                      className="btn-quick-switch"
-                      onClick={() => setTab('instructor')}
-                    >
-                      <Sliders size={13} /> Instructor View
-                    </button>
-                  )}
-                  {currentMode !== 'student' && (
-                    <button
-                      className="btn-quick-switch"
-                      onClick={() => setTab('overview')}
-                    >
-                      <GraduationCap size={13} /> Student View
-                    </button>
-                  )}
-                </div>
-              )}
-
-              <div className="platform-sidebar-note">
-                <ShieldCheck size={16} />
-                <div>
-                  <b>ENTERPRISE PORTAL</b>
-                  <small>Role-based access control active.</small>
+              <div className="platform-sidebar-footer">
+                <div className="sidebar-workspace-status">
+                  <div className="workspace-status-indicator">
+                    <span className="status-dot-pulse" />
+                    <span className="workspace-status-label">Platform Connected</span>
+                  </div>
+                  <span className="workspace-role-tag">{user?.role?.toUpperCase()}</span>
                 </div>
               </div>
             </aside>
@@ -595,6 +581,7 @@ export default function Platform({ onClose, initialCourse = null }) {
                   services={services}
                   research={research}
                   users={users}
+                  orders={orders}
                   onRefresh={refresh}
                   onSwitchTab={setTab}
                 />

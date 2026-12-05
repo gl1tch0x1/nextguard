@@ -8,7 +8,6 @@ const METHODOLOGY_STEPS = [
     id: 'step-01',
     number: '01',
     title: 'Scope with intent',
-    badge: 'STAGE 1',
     description: 'Define assets, authorization, objectives, and rules of engagement before testing begins.',
     bullets: [
       'Comprehensive perimeter & CIDR block boundary mapping',
@@ -20,7 +19,6 @@ const METHODOLOGY_STEPS = [
     id: 'step-02',
     number: '02',
     title: 'Assess with evidence',
-    badge: 'STAGE 2',
     description: 'Validate meaningful risks with reproducible findings and a business-aware perspective.',
     bullets: [
       'Manual exploitation verifying real business logic bypasses',
@@ -32,7 +30,6 @@ const METHODOLOGY_STEPS = [
     id: 'step-03',
     number: '03',
     title: 'Explain what matters',
-    badge: 'STAGE 3',
     description: 'Prioritize by context and impact, not just a scanner score or alarming headline.',
     bullets: [
       'Executive risk summaries translated into financial impact',
@@ -44,7 +41,6 @@ const METHODOLOGY_STEPS = [
     id: 'step-04',
     number: '04',
     title: 'Improve and verify',
-    badge: 'STAGE 4',
     description: 'Deliver clear remediation guidance and, where agreed, validate the fixes.',
     bullets: [
       'Interactive re-test verification validating applied patches',
@@ -60,7 +56,7 @@ export default function ApproachSection() {
       <div className="container approach-layout">
         <div className="approach-intro">
           <div className="eyebrow">
-            <span className="eyebrow-line" /> OUR APPROACH / 02
+            <span className="eyebrow-line" /> OUR APPROACH
           </div>
           <h2>
             Technical depth.<br />

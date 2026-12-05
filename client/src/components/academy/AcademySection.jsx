@@ -70,7 +70,7 @@ export default function AcademySection({
         <div className="section-heading academy-heading">
           <div>
             <div className="eyebrow">
-              <span className="eyebrow-line" /> THE ACADEMY / 03
+              <span className="eyebrow-line" /> THE ACADEMY
             </div>
             <h2>
               Skills you can use.<br />

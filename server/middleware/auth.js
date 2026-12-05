@@ -9,7 +9,7 @@ export function signSession(user) {
     throw new Error('JWT_SECRET must be configured with at least 32 characters.');
   }
   return jwt.sign(
-    { sub: user.id || user._id, role: user.role },
+    { sub: user.id || user._id, role: user.role, sessionVersion: user.sessionVersion || 0 },
     process.env.JWT_SECRET,
     { expiresIn: process.env.SESSION_TTL || '8h', issuer: 'nexguard-api', audience: 'nexguard-web' }
   );
@@ -37,8 +37,14 @@ export async function requireAuth(req, res, next) {
       return next();
     }
 
-    const user = await User.findById(payload.sub).select('_id name email role isVerifiedWriter active');
+    const user = await User.findById(payload.sub).select('_id name email role isVerifiedWriter active sessionVersion');
     if (!user || !user.active) return res.status(401).json({ error: 'This account is unavailable.' });
+    
+    // Check session version to invalidate sessions after password changes
+    if (payload.sessionVersion !== (user.sessionVersion || 0)) {
+      return res.status(401).json({ error: 'Your session has been invalidated. Please sign in again.' });
+    }
+    
     req.user = user;
     next();
   } catch {
@@ -97,19 +103,39 @@ export function requireArticleWriter(req, res, next) {
 
 export function verifyCsrfHeader(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  
   const origin = req.headers.origin;
-  if (!origin) return next();
   const clientOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
     .split(',')
     .map(s => s.trim())
     .filter(Boolean);
-  const isAllowed =
-    clientOrigins.includes(origin) ||
-    origin.startsWith('http://localhost:') ||
-    origin.startsWith('http://127.0.0.1:');
-  if (!isAllowed) {
-    return res.status(403).json({ error: 'Cross-site request blocked.' });
+  
+  const isProduction = process.env.NODE_ENV === 'production';
+  
+  // In production, require Origin header
+  if (isProduction && !origin) {
+    return res.status(403).json({ error: 'Origin header required in production.' });
   }
+  
+  // In development, allow requests without Origin (e.g., from curl, Postman)
+  if (!origin && !isProduction) return next();
+  
+  // Validate Origin against allowed origins
+  const isAllowed = clientOrigins.includes(origin);
+  if (!isAllowed) {
+    // In production, also disallow localhost
+    if (isProduction || (!origin.startsWith('http://localhost:') && !origin.startsWith('http://127.0.0.1:'))) {
+      return res.status(403).json({ error: 'Cross-site request blocked: Origin not allowed.' });
+    }
+  }
+  
+  // Optional: Check X-Requested-With header for additional CSRF protection
+  // This is a defense-in-depth measure
+  const xRequestedWith = req.headers['x-requested-with'];
+  if (isProduction && !xRequestedWith) {
+    return res.status(403).json({ error: 'X-Requested-With header required in production.' });
+  }
+  
   next();
 }
 

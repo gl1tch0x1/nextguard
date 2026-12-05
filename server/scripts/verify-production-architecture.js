@@ -47,21 +47,27 @@ async function runVerification() {
   console.log('[2/4] Testing Public API Loaders (No client mock fallbacks)...');
   const resServices = await testEndpoint('GET /api/services', `${apiBase}/services`);
   console.log(`  ${resServices.ok ? '✓' : '✗'} /api/services: ${resServices.status} (Found ${resServices.data?.services?.length} services)`);
+  if (!resServices.ok) throw new Error(`Public /api/services endpoint failed: ${resServices.status}`);
 
   const resOneService = await testEndpoint('GET /api/services/vulnerability-assessment-pentesting', `${apiBase}/services/vulnerability-assessment-pentesting`);
   console.log(`  ${resOneService.ok ? '✓' : '✗'} /api/services/:slug: ${resOneService.status} (Title: "${resOneService.data?.service?.title}")`);
+  if (!resOneService.ok) throw new Error(`Public /api/services/:slug endpoint failed: ${resOneService.status}`);
 
   const resCourses = await testEndpoint('GET /api/courses', `${apiBase}/courses`);
   console.log(`  ${resCourses.ok ? '✓' : '✗'} /api/courses: ${resCourses.status} (Found ${resCourses.data?.courses?.length} courses)`);
+  if (!resCourses.ok) throw new Error(`Public /api/courses endpoint failed: ${resCourses.status}`);
 
   const resOneCourse = await testEndpoint('GET /api/courses/cyber-foundations', `${apiBase}/courses/cyber-foundations`);
   console.log(`  ${resOneCourse.ok ? '✓' : '✗'} /api/courses/:slug: ${resOneCourse.status} (Title: "${resOneCourse.data?.course?.title}")`);
+  if (!resOneCourse.ok) throw new Error(`Public /api/courses/:slug endpoint failed: ${resOneCourse.status}`);
 
   const resResearch = await testEndpoint('GET /api/research', `${apiBase}/research`);
   console.log(`  ${resResearch.ok ? '✓' : '✗'} /api/research: ${resResearch.status} (Found ${resResearch.data?.research?.length} research papers)`);
+  if (!resResearch.ok) throw new Error(`Public /api/research endpoint failed: ${resResearch.status}`);
 
   const resOneResearch = await testEndpoint('GET /api/research/zero-day-hypervisor-corruption', `${apiBase}/research/zero-day-hypervisor-corruption`);
   console.log(`  ${resOneResearch.ok ? '✓' : '✗'} /api/research/:slug: ${resOneResearch.status} (Title: "${resOneResearch.data?.research?.title}")`);
+  if (!resOneResearch.ok) throw new Error(`Public /api/research/:slug endpoint failed: ${resOneResearch.status}`);
 
   // 3. Security, Access Control & Draft Boundary Test
   console.log('\n[3/4] Testing Security & Access Control Boundaries...');

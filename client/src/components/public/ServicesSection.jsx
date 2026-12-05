@@ -16,7 +16,8 @@ import {
   Sparkles,
   Layers,
   ChevronRight,
-  Send
+  Send,
+  X
 } from 'lucide-react';
 import { Tabs } from '../ui/tabs.jsx';
 import { Badge } from '../ui/badge.jsx';
@@ -145,7 +146,7 @@ export default function ServicesSection({
         <div className="services-header-modern">
           <div className="services-header-left">
             <div className="eyebrow">
-              <span className="eyebrow-line" /> CORE SECURITY CAPABILITIES / 01
+              <span className="eyebrow-line" /> CORE SECURITY CAPABILITIES
             </div>
             <h2 className="services-section-title">
               Offensive Adversary Emulation.<br />
@@ -156,11 +157,6 @@ export default function ServicesSection({
             <p className="services-header-desc">
               Every engagement pairs deep manual exploitation with deterministic remediation guidelines. From sovereign AI deployments to Kubernetes attack-chain simulations, we test like realistic adversaries.
             </p>
-            <div className="services-trust-indicators">
-              <span className="trust-pill"><ShieldCheck size={13} /> CREST & OSCP Verified</span>
-              <span className="trust-pill"><Sparkles size={13} /> Zero-Retention Testing</span>
-              <span className="trust-pill"><Clock size={13} /> 48h Executive Debrief</span>
-            </div>
           </div>
         </div>
 
@@ -191,7 +187,7 @@ export default function ServicesSection({
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
               >
-                ✕
+                <X size={14} />
               </button>
             )}
           </div>
@@ -271,12 +267,9 @@ export default function ServicesSection({
                 >
                   {/* Top Metadata Row */}
                   <div className="sc-header-row">
-                    <div className="sc-tag-group">
-                      <span className="sc-code-badge">{s.code}</span>
-                      <span className="sc-category-badge">{s.category || 'CAPABILITY'}</span>
-                    </div>
+                    <span className="sc-category-badge">{s.category || 'CAPABILITY'}</span>
                     <div className="sc-icon-wrapper" title={s.title}>
-                      <Icon size={20} />
+                      <Icon size={18} />
                     </div>
                   </div>
 
@@ -337,9 +330,6 @@ export default function ServicesSection({
                       <span>Scope</span>
                     </button>
                   </div>
-
-                  {/* Corner Accent Glow */}
-                  <div className="sc-card-glow" />
                 </article>
               );
             })}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { FlaskConical } from 'lucide-react';
+import { FlaskConical, ArrowUpRight } from 'lucide-react';
 
 export default function LabsView({ labs = [], onStartLab }) {
   return (
@@ -26,7 +26,7 @@ export default function LabsView({ labs = [], onStartLab }) {
             )}
 
             <button onClick={() => onStartLab(l)}>
-              {l.session ? 'Continue session' : 'Start lab'} ↗
+              {l.session ? 'Continue session' : 'Start lab'} <ArrowUpRight size={13} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} />
             </button>
           </article>
         ))}

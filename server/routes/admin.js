@@ -8,8 +8,10 @@ import Lab from '../models/Lab.js';
 import Research from '../models/Research.js';
 import Service from '../models/Service.js';
 import User from '../models/User.js';
+import Order from '../models/Order.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { getDemoUser, isDemoUserId, getAllDemoUsers } from '../lib/demoAccount.js';
+import { fallbackServices, fallbackResearch, fallbackCourses, fallbackLabs, fallbackInquiries, fallbackOrders } from '../lib/fallbackContent.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('administrator'));
@@ -42,16 +44,63 @@ router.post('/change-password', async (req, res, next) => {
 });
 router.get('/overview', async (_req, res, next) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({
+        users: getAllDemoUsers().length,
+        students: 1,
+        courses: fallbackCourses.length,
+        publishedCourses: fallbackCourses.length,
+        inquiries: fallbackInquiries.length,
+        openInquiries: fallbackInquiries.filter(i => i.status !== 'closed').length,
+        research: fallbackResearch.length,
+        publishedResearch: fallbackResearch.length,
+        labs: fallbackLabs.length,
+        publishedLabs: fallbackLabs.length
+      });
+    }
     const [users, students, courses, publishedCourses, inquiries, openInquiries, research, publishedResearch, labs, publishedLabs] = await Promise.all([
       User.countDocuments(), User.countDocuments({ role: 'student' }), Course.countDocuments(), Course.countDocuments({ published: true }), Inquiry.countDocuments(), Inquiry.countDocuments({ status: { $ne: 'closed' } }), Research.countDocuments(), Research.countDocuments({ status: 'published' }), Lab.countDocuments(), Lab.countDocuments({ published: true })
     ]); res.json({ users: users + 1, students, courses, publishedCourses, inquiries, openInquiries, research, publishedResearch, labs, publishedLabs });
-  } catch (e) { next(e); }
+  } catch (e) {
+    res.json({
+      users: getAllDemoUsers().length,
+      students: 1,
+      courses: fallbackCourses.length,
+      publishedCourses: fallbackCourses.length,
+      inquiries: fallbackInquiries.length,
+      openInquiries: fallbackInquiries.filter(i => i.status !== 'closed').length,
+      research: fallbackResearch.length,
+      publishedResearch: fallbackResearch.length,
+      labs: fallbackLabs.length,
+      publishedLabs: fallbackLabs.length
+    });
+  }
 });
-
-
 
 router.get('/bootstrap', async (_req, res, next) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({
+        overview: {
+          users: getAllDemoUsers().length,
+          students: 1,
+          courses: fallbackCourses.length,
+          publishedCourses: fallbackCourses.length,
+          inquiries: fallbackInquiries.length,
+          openInquiries: fallbackInquiries.filter(i => i.status !== 'closed').length,
+          research: fallbackResearch.length,
+          publishedResearch: fallbackResearch.length,
+          labs: fallbackLabs.length,
+          publishedLabs: fallbackLabs.length
+        },
+        users: getAllDemoUsers(),
+        courses: fallbackCourses,
+        labs: fallbackLabs,
+        services: fallbackServices,
+        research: fallbackResearch,
+        inquiries: fallbackInquiries
+      });
+    }
     const [
       overview,
       users,
@@ -93,15 +142,39 @@ router.get('/bootstrap', async (_req, res, next) => {
       inquiries
     });
   } catch (e) {
-    next(e);
+    res.json({
+      overview: {
+        users: getAllDemoUsers().length,
+        students: 1,
+        courses: fallbackCourses.length,
+        publishedCourses: fallbackCourses.length,
+        inquiries: fallbackInquiries.length,
+        openInquiries: fallbackInquiries.filter(i => i.status !== 'closed').length,
+        research: fallbackResearch.length,
+        publishedResearch: fallbackResearch.length,
+        labs: fallbackLabs.length,
+        publishedLabs: fallbackLabs.length
+      },
+      users: getAllDemoUsers(),
+      courses: fallbackCourses,
+      labs: fallbackLabs,
+      services: fallbackServices,
+      research: fallbackResearch,
+      inquiries: fallbackInquiries
+    });
   }
 });
 
 router.get('/users', async (_req, res, next) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({ users: getAllDemoUsers() });
+    }
     const users = await User.find().select('name email role isVerifiedWriter active createdAt').sort({ createdAt: -1 }).limit(500).lean();
     res.json({ users: [...getAllDemoUsers(), ...users] });
-  } catch (e) { next(e); }
+  } catch (e) {
+    res.json({ users: getAllDemoUsers() });
+  }
 });
 
 router.patch('/users/:id', async (req, res, next) => {
@@ -119,17 +192,54 @@ router.patch('/users/:id', async (req, res, next) => {
     res.json({ user });
   } catch (e) { next(e); }
 });
-router.get('/inquiries', async (_req, res, next) => { try { const inquiries = await Inquiry.find().select('name email company service message authorized status createdAt').sort({ createdAt: -1 }).limit(200).lean(); res.json({ inquiries }); } catch (e) { next(e); } });
+router.get('/inquiries', async (_req, res, next) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({ inquiries: fallbackInquiries });
+    }
+    const inquiries = await Inquiry.find().select('name email company service message authorized status createdAt').sort({ createdAt: -1 }).limit(200).lean();
+    res.json({ inquiries });
+  } catch (e) {
+    res.json({ inquiries: fallbackInquiries });
+  }
+});
 router.patch('/inquiries/:id', async (req, res, next) => { try { if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid inquiry.' }); if (!['new', 'in_review', 'closed'].includes(req.body?.status)) return res.status(400).json({ error: 'Invalid inquiry status.' }); const inquiry = await Inquiry.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true, runValidators: true }); if (!inquiry) return res.status(404).json({ error: 'Inquiry not found.' }); res.json({ inquiry }); } catch (e) { next(e); } });
-router.get('/courses', async (_req, res, next) => { try { res.json({ courses: await Course.find().populate('instructor', 'name email').sort({ updatedAt: -1 }).lean() }); } catch (e) { next(e); } });
+router.get('/courses', async (_req, res, next) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({ courses: fallbackCourses });
+    }
+    res.json({ courses: await Course.find().populate('instructor', 'name email').sort({ updatedAt: -1 }).lean() });
+  } catch (e) {
+    res.json({ courses: fallbackCourses });
+  }
+});
 router.post('/courses', async (req, res, next) => { try { const b = req.body || {}; if (cleanText(b.title, 180).length < 3 || cleanText(b.summary, 500).length < 10) return res.status(400).json({ error: 'Course title and summary are required.' }); const course = await Course.create({ title: cleanText(b.title, 180), slug: safeSlug(b.slug || b.title), category: cleanText(b.category, 100) || 'General', level: ['Beginner', 'Intermediate', 'Advanced'].includes(b.level) ? b.level : 'Beginner', duration: cleanText(b.duration, 80) || 'Self-paced', summary: cleanText(b.summary, 500), thumbnail: cleanText(b.thumbnail, 2000), bannerImage: cleanText(b.bannerImage, 2000), lessons: Array.isArray(b.lessons) ? b.lessons.slice(0, 100) : [], published: Boolean(b.published), instructor: mongoose.isValidObjectId(b.instructor) ? b.instructor : null }); res.status(201).json({ course }); } catch (e) { if (e.code === 11000) return res.status(409).json({ error: 'A course with that slug already exists.' }); next(e); } });
 router.patch('/courses/:id', async (req, res, next) => { try { if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid course.' }); const b = req.body || {}, update = {}; for (const k of ['title', 'category', 'duration', 'summary', 'thumbnail', 'bannerImage']) if (typeof b[k] === 'string') update[k] = cleanText(b[k], k === 'summary' ? 500 : k === 'thumbnail' || k === 'bannerImage' ? 2000 : 180); if (typeof b.slug === 'string') update.slug = safeSlug(b.slug); if (['Beginner', 'Intermediate', 'Advanced'].includes(b.level)) update.level = b.level; if (typeof b.published === 'boolean') update.published = b.published; if (Array.isArray(b.lessons)) update.lessons = b.lessons.slice(0, 100); if (b.instructor === null || mongoose.isValidObjectId(b.instructor)) update.instructor = b.instructor || null; const course = await Course.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true }); if (!course) return res.status(404).json({ error: 'Course not found.' }); res.json({ course }); } catch (e) { if (e.code === 11000) return res.status(409).json({ error: 'That slug is already in use.' }); next(e); } });
 router.delete('/courses/:id', async (req, res, next) => { try { if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid course.' }); await Course.findByIdAndDelete(req.params.id); await Enrollment.deleteMany({ course: req.params.id }); res.json({ message: 'Course and related enrollment records deleted.' }); } catch (e) { next(e); } });
-router.get('/services', async (_req, res, next) => { try { res.json({ services: await Service.find().sort({ createdAt: -1 }).lean() }); } catch (e) { next(e); } });
+router.get('/services', async (_req, res, next) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({ services: fallbackServices });
+    }
+    res.json({ services: await Service.find().sort({ createdAt: -1 }).lean() });
+  } catch (e) {
+    res.json({ services: fallbackServices });
+  }
+});
 router.post('/services', async (req, res, next) => { try { const b = req.body || {}; const title = cleanText(b.title, 140), slug = safeSlug(b.slug || title), summary = cleanText(b.summary, 1000); if (title.length < 3 || !slug || summary.length < 10) return res.status(400).json({ error: 'Title and summary are required.' }); const service = await Service.create({ title, slug, category: cleanText(b.category, 80) || 'Security', summary, bullets: Array.isArray(b.bullets) ? b.bullets.filter(x => typeof x === 'string').slice(0, 12).map(x => cleanText(x, 160)) : [], published: Boolean(b.published) }); res.status(201).json({ service }); } catch (e) { if (e.code === 11000) return res.status(409).json({ error: 'That service slug already exists.' }); next(e); } });
 router.patch('/services/:id', async (req, res, next) => { try { if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid service.' }); const b = req.body || {}, u = {}; for (const k of ['title', 'category', 'summary']) if (typeof b[k] === 'string') u[k] = cleanText(b[k], k === 'summary' ? 1000 : 140); if (typeof b.slug === 'string') u.slug = safeSlug(b.slug); if (typeof b.published === 'boolean') u.published = b.published; if (Array.isArray(b.bullets)) u.bullets = b.bullets.slice(0, 12).map(x => cleanText(x, 160)); const service = await Service.findByIdAndUpdate(req.params.id, u, { new: true, runValidators: true }); if (!service) return res.status(404).json({ error: 'Service not found.' }); res.json({ service }); } catch (e) { next(e); } });
 router.delete('/services/:id', async (req, res, next) => { try { if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid service.' }); await Service.findByIdAndDelete(req.params.id); res.json({ message: 'Service deleted.' }); } catch (e) { next(e); } });
-router.get('/research', async (_req, res, next) => { try { res.json({ research: await Research.find().populate('author', 'name role').sort({ updatedAt: -1 }).lean() }); } catch (e) { next(e); } });
+router.get('/research', async (_req, res, next) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({ research: fallbackResearch });
+    }
+    res.json({ research: await Research.find().populate('author', 'name role').sort({ updatedAt: -1 }).lean() });
+  } catch (e) {
+    res.json({ research: fallbackResearch });
+  }
+});
 router.post('/research', async (req, res, next) => { try { const b = req.body || {}, title = cleanText(b.title, 200), slug = safeSlug(b.slug || title), summary = cleanText(b.summary, 2500), content = cleanText(b.content, 50000), category = cleanText(b.category || 'CYBER RESEARCH', 60); if (title.length < 3 || !slug || summary.length < 10) return res.status(400).json({ error: 'Title and summary are required.' }); const status = b.status === 'published' ? 'published' : 'draft'; const bannerImage = cleanText(b.bannerImage, 2000); const pocImages = Array.isArray(b.pocImages) ? b.pocImages.slice(0, 20).map(img => ({ url: cleanText(img?.url, 2000), caption: cleanText(img?.caption, 500), title: cleanText(img?.title, 200) })).filter(img => Boolean(img.url)) : []; const research = await Research.create({ title, slug, category, summary, content, tags: Array.isArray(b.tags) ? b.tags.slice(0, 12).map(t => cleanText(t, 50)) : [], keyFindings: Array.isArray(b.keyFindings) ? b.keyFindings.slice(0, 10).map(k => cleanText(k, 500)) : [], architecturePoC: cleanText(b.architecturePoC, 20000), threatModel: cleanText(b.threatModel, 5000), readTimeMinutes: Number(b.readTimeMinutes) || 8, url: cleanText(b.url, 500), bannerImage, pocImages, status, author: req.user.id, authorName: req.user.name, authorRole: 'Principal Security Architect', publishedAt: status === 'published' ? new Date() : undefined }); res.status(201).json({ research }); } catch (e) { if (e.code === 11000) return res.status(409).json({ error: 'That research slug already exists.' }); next(e); } });
 router.patch('/research/:id', async (req, res, next) => { try { if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid research item.' }); const b = req.body || {}, u = {}; for (const k of ['title', 'summary', 'url', 'content', 'category', 'threatModel', 'architecturePoC', 'bannerImage']) if (typeof b[k] === 'string') u[k] = cleanText(b[k], k === 'content' ? 50000 : k === 'architecturePoC' ? 20000 : k === 'threatModel' ? 5000 : k === 'summary' ? 2500 : k === 'url' || k === 'bannerImage' ? 2000 : 200); if (typeof b.slug === 'string') u.slug = safeSlug(b.slug); if (Array.isArray(b.tags)) u.tags = b.tags.slice(0, 12).map(t => cleanText(t, 50)); if (Array.isArray(b.keyFindings)) u.keyFindings = b.keyFindings.slice(0, 10).map(k => cleanText(k, 500)); if (Array.isArray(b.pocImages)) u.pocImages = b.pocImages.slice(0, 20).map(img => ({ url: cleanText(img?.url, 2000), caption: cleanText(img?.caption, 500), title: cleanText(img?.title, 200) })).filter(img => Boolean(img.url)); if (b.readTimeMinutes !== undefined) u.readTimeMinutes = Number(b.readTimeMinutes) || 8; if (['draft', 'published'].includes(b.status)) { u.status = b.status; u.publishedAt = b.status === 'published' ? new Date() : null; } const item = await Research.findByIdAndUpdate(req.params.id, u, { new: true, runValidators: true }); if (!item) return res.status(404).json({ error: 'Research item not found.' }); res.json({ research: item }); } catch (e) { next(e); } });
 router.delete('/research/:id', async (req, res, next) => { try { if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid research item.' }); await Research.findByIdAndDelete(req.params.id); res.json({ message: 'Research item deleted.' }); } catch (e) { next(e); } });
@@ -146,8 +256,13 @@ router.delete('/users/:id', async (req, res, next) => {
 });
 router.get('/labs', async (_req, res, next) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({ labs: fallbackLabs });
+    }
     res.json({ labs: await Lab.find().sort({ createdAt: -1 }).lean() });
-  } catch (e) { next(e); }
+  } catch (e) {
+    res.json({ labs: fallbackLabs });
+  }
 });
 router.post('/labs', async (req, res, next) => {
   try {
@@ -205,4 +320,100 @@ router.delete('/labs/:id', async (req, res, next) => {
     res.json({ message: 'Lab deleted.' });
   } catch (e) { next(e); }
 });
+
+// Order Management Routes
+router.get('/orders', async (_req, res, next) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({ orders: fallbackOrders });
+    }
+    const orders = await Order.find()
+      .populate('user', 'name email')
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+    res.json({ orders });
+  } catch (e) {
+    res.json({ orders: fallbackOrders });
+  }
+});
+
+router.get('/orders/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid order.' });
+    const order = await Order.findById(req.params.id)
+      .populate('user', 'name email')
+      .lean();
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+    res.json({ order });
+  } catch (e) { next(e); }
+});
+
+router.patch('/orders/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid order.' });
+    const { status, refundReason } = req.body || {};
+
+    if (!['pending', 'completed', 'failed', 'refunded'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid order status.' });
+    }
+
+    const update = { status };
+    if (status === 'refunded') {
+      update.refundedAt = new Date();
+      update.refundReason = refundReason || 'Admin refund';
+    }
+    if (status === 'completed') {
+      update.paidAt = new Date();
+    }
+    if (status === 'failed') {
+      update.failedAt = new Date();
+    }
+
+    const order = await Order.findByIdAndUpdate(req.params.id, update, { new: true })
+      .populate('user', 'name email')
+      .lean();
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+    res.json({ order });
+  } catch (e) { next(e); }
+});
+
+router.get('/stats/orders', async (_req, res, next) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      const completed = fallbackOrders.filter(o => o.status === 'completed');
+      return res.json({
+        totalOrders: fallbackOrders.length,
+        completedOrders: completed.length,
+        pendingOrders: fallbackOrders.filter(o => o.status === 'pending').length,
+        totalRevenue: completed.reduce((sum, o) => sum + (o.totalAmount || 0), 0)
+      });
+    }
+    const [totalOrders, completedOrders, pendingOrders, totalRevenue] = await Promise.all([
+      Order.countDocuments(),
+      Order.countDocuments({ status: 'completed' }),
+      Order.countDocuments({ status: 'pending' }),
+      Order.aggregate([
+        { $match: { status: 'completed' } },
+        { $group: { _id: null, total: { $sum: '$totalAmount' } } }
+      ])
+    ]);
+
+    res.json({
+      totalOrders,
+      completedOrders,
+      pendingOrders,
+      totalRevenue: totalRevenue[0]?.total || 0
+    });
+  } catch (e) {
+    const completed = fallbackOrders.filter(o => o.status === 'completed');
+    res.json({
+      totalOrders: fallbackOrders.length,
+      completedOrders: completed.length,
+      pendingOrders: fallbackOrders.filter(o => o.status === 'pending').length,
+      totalRevenue: completed.reduce((sum, o) => sum + (o.totalAmount || 0), 0)
+    });
+  }
+});
+
 export default router;

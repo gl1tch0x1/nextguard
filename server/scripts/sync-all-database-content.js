@@ -26,16 +26,20 @@ async function syncAll() {
   await mongoose.connect(mongoUri);
 
   try {
-    // 1. ENSURE SINGLE ADMINISTRATOR (admin@nexguard.io / nextguard.io)
+    // 1. ENSURE ADMINISTRATOR EXISTS (admin@nexguard.io / nextguard.io)
+    // NOTE: This no longer purges existing users or resets passwords
     const passwordHash = await bcrypt.hash(adminPassword, 12);
     let admin = await User.findOne({ email: adminEmail });
     if (admin) {
-      admin.name = adminName;
-      admin.passwordHash = passwordHash;
-      admin.role = 'administrator';
-      admin.active = true;
-      await admin.save();
-      console.log(`[AUTH] Admin password and status synced: ${adminEmail}`);
+      // Only update if admin is not already an administrator
+      if (admin.role !== 'administrator') {
+        admin.role = 'administrator';
+        admin.active = true;
+        await admin.save();
+        console.log(`[AUTH] Admin role restored: ${adminEmail}`);
+      } else {
+        console.log(`[AUTH] Admin already exists: ${adminEmail}`);
+      }
     } else {
       admin = await User.create({
         name: adminName,
@@ -47,14 +51,12 @@ async function syncAll() {
       console.log(`[AUTH] Admin created: ${adminEmail}`);
     }
 
-    // 2. PURGE ALL OTHER USERS (SINGLE ADMIN ONLY)
-    const purgeUsersRes = await User.deleteMany({ email: { $ne: adminEmail } });
-    console.log(`[AUTH] Single admin enforced: purged ${purgeUsersRes.deletedCount} non-admin accounts.`);
+    // WARNING: The following destructive operations have been REMOVED
+    // Previously this script would delete all users except admin and reset passwords
+    // This is no longer safe for production environments
+    // If you need to reset the database, use the separate reset-database.js script
 
-    await Enrollment.deleteMany({ user: { $ne: admin._id } });
-    await LabSession.deleteMany({ user: { $ne: admin._id } });
-
-    // 3. SEED RICH SERVICES (Stored 100% in database!)
+    // 2. SEED RICH SERVICES (Stored 100% in database!)
     const { pathToFileURL } = await import('node:url');
     const { SERVICE_DETAILS } = await import(pathToFileURL(path.join(rootDir, 'client', 'src', 'data', 'serviceDetails.js')).href);
     const serviceList = Object.values(SERVICE_DETAILS);
@@ -73,7 +75,7 @@ async function syncAll() {
     }
     console.log(`[SERVICES] Synced ${serviceList.length} rich services into MongoDB.`);
 
-    // 4. SEED RICH COURSES / LEARNING TRACKS (Stored 100% in database!)
+    // 3. SEED RICH COURSES / LEARNING TRACKS (Stored 100% in database!)
     const { LEARNING_DETAILS } = await import(pathToFileURL(path.join(rootDir, 'client', 'src', 'data', 'learningDetails.js')).href);
     const courseList = Object.values(LEARNING_DETAILS);
 
@@ -110,7 +112,7 @@ async function syncAll() {
     }
     console.log(`[COURSES] Synced ${courseList.length} rich learning courses into MongoDB.`);
 
-    // 5. SEED RICH RESEARCH PAPERS (Stored 100% in database!)
+    // 4. SEED RICH RESEARCH PAPERS (Stored 100% in database!)
     const { RESEARCH_DETAILS } = await import(pathToFileURL(path.join(rootDir, 'client', 'src', 'data', 'researchDetails.js')).href);
     const researchList = Object.values(RESEARCH_DETAILS);
 
@@ -132,7 +134,7 @@ async function syncAll() {
     }
     console.log(`[RESEARCH] Synced ${researchList.length} research publications into MongoDB.`);
 
-    console.log('\n[SUCCESS] Full dynamic database sync completed! MongoDB is now the single source of truth.');
+    console.log('\n[SUCCESS] Content sync completed! User data preserved.');
   } finally {
     await mongoose.disconnect();
   }

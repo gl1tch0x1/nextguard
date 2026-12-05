@@ -9,6 +9,7 @@ const userSchema = new mongoose.Schema({
   active: { type: Boolean, default: true },
   resetPasswordToken: { type: String, select: false },
   resetPasswordExpires: { type: Date, select: false },
+  sessionVersion: { type: Number, default: 0 },
   aiUsage: { day: { type: String, default: '' }, requests: { type: Number, default: 0 }, tokensApprox: { type: Number, default: 0 } }
 }, { timestamps: true, versionKey: false, strict: false });
 

@@ -1,18 +1,36 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Menu, X, ArrowUpRight, User, Heart, ShoppingCart } from 'lucide-react';
+import { ChevronDown, ArrowUpRight, Menu, X, ShoppingCart, Heart, User } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useWishlistCart } from '../../context/WishlistCartContext.jsx';
-import GlitchHover from './GlitchHover.jsx';
 
 export default function Navbar({ onOpenPlatform }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [utcTime, setUtcTime] = useState('');
   const { user } = useAuth();
   const { wishlistCount, setIsWishlistOpen, cartCount, setIsCartOpen } = useWishlistCart();
 
+  // Real-time ticking UTC clock matching the reference: "UTC YYYY-MM-DD HH:mm:ss"
+  useEffect(() => {
+    const updateTime = () => {
+      const now = new Date();
+      const year = now.getUTCFullYear();
+      const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+      const day = String(now.getUTCDate()).padStart(2, '0');
+      const hours = String(now.getUTCHours()).padStart(2, '0');
+      const minutes = String(now.getUTCMinutes()).padStart(2, '0');
+      const seconds = String(now.getUTCSeconds()).padStart(2, '0');
+      setUtcTime(`UTC ${year}-${month}-${day} ${hours}:${minutes}:${seconds}`);
+    };
+
+    updateTime();
+    const timer = setInterval(updateTime, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   useEffect(() => {
     const handleScroll = () => {
-      setScrolled(window.scrollY > 20);
+      setScrolled(window.scrollY > 15);
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     handleScroll();
@@ -31,125 +49,145 @@ export default function Navbar({ onOpenPlatform }) {
   }, [menuOpen]);
 
   const navLinks = [
-    ['Services', '#services'],
-    ['Academy', '#academy'],
-    ['Research', '#research'],
-    ['About', '#approach']
+    { name: 'SERVICES', href: '#services' },
+    { name: 'PROJECTS', href: '#projects' },
+    { name: 'RESEARCH', href: '#research' },
+    { name: 'ACADEMY', href: '#academy' },
+    { name: 'ABOUT', href: '#approach' }
   ];
 
   return (
-    <>
-      <div className="announcement">
-        <span className="pulse-dot" /> SECURITY BUILT FOR THE REAL WORLD{' '}
-        <span className="announcement-divider">/</span> ETHICAL BY DESIGN{' '}
-        <ArrowUpRight size={13} />
+    <header className={`hud-navbar-wrapper ${scrolled ? 'hud-navbar-scrolled' : ''}`}>
+      <div className="hud-navbar-inner">
+        {/* Brand Left */}
+        <a href="#home" className="hud-brand-link" aria-label="Nexguard Home">
+          <div className="hud-brand-logo">
+            <svg width="24" height="26" viewBox="0 0 28 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path
+                d="M4 29V3L14 17.5V3H21V29L11 14.5V29H4Z"
+                fill="#22c55e"
+              />
+              <path
+                d="M4 3L14 17.5L11 29L4 29V3Z"
+                fill="#16a34a"
+                opacity="0.8"
+              />
+              <path
+                d="M14 17.5L21 29V3H14V17.5Z"
+                fill="#34d399"
+                opacity="0.9"
+              />
+            </svg>
+          </div>
+          <span className="hud-brand-text">NEXGUARD</span>
+        </a>
+
+        {/* Desktop Nav Links Center */}
+        <nav className="hud-nav-center">
+          {navLinks.map((item) => (
+            <a key={item.name} href={item.href} className="hud-nav-item">
+              <span>{item.name}</span>
+              <ChevronDown size={13} className="hud-nav-caret" />
+            </a>
+          ))}
+        </nav>
+
+        {/* Right Telemetry & Actions */}
+        <div className="hud-nav-right">
+          {/* UTC Clock */}
+          <div className="hud-utc-clock mono">
+            {utcTime || 'UTC 2026-10-22 14:37:26'}
+          </div>
+
+          {/* Quick Cart/Wishlist Icons (Compact) */}
+          <div className="hud-nav-icons">
+            {wishlistCount > 0 && (
+              <button
+                type="button"
+                className="hud-icon-btn"
+                onClick={() => setIsWishlistOpen(true)}
+                title="Wishlist"
+              >
+                <Heart size={14} />
+                <span className="hud-icon-count">{wishlistCount}</span>
+              </button>
+            )}
+            {cartCount > 0 && (
+              <button
+                type="button"
+                className="hud-icon-btn"
+                onClick={() => setIsCartOpen(true)}
+                title="Cart"
+              >
+                <ShoppingCart size={14} />
+                <span className="hud-icon-count">{cartCount}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Client Portal Button */}
+          <button
+            type="button"
+            className="hud-client-portal-btn mono"
+            onClick={onOpenPlatform}
+          >
+            {user ? (
+              <>
+                <User size={13} />
+                <span>{user.name.split(' ')[0]}</span>
+                <ArrowUpRight size={13} className="portal-arrow" />
+              </>
+            ) : (
+              <>
+                <span>CLIENT PORTAL</span>
+                <ArrowUpRight size={13} className="portal-arrow" />
+              </>
+            )}
+          </button>
+
+          {/* Mobile Menu Toggle */}
+          <button
+            type="button"
+            className="hud-mobile-toggle"
+            aria-label="Toggle Navigation Menu"
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+        </div>
       </div>
 
-      <header className={`header ${scrolled ? 'header-scrolled' : ''}`}>
-        <div className="container nav-wrap">
-          <a className="brand" href="#home" aria-label="Nexguard home">
-            <GlitchHover as="span" style={{ display: 'inline-flex' }}>
-              <span className="brand-mark">
-                <ShieldCheck size={22} />
-              </span>
-            </GlitchHover>
-            <span>
-              NEXGUARD<span className="brand-dot">.</span>
-              <small>SECURITY / ENGINEERING</small>
-            </span>
-          </a>
-
-          <nav className={menuOpen ? 'nav nav-open' : 'nav'}>
-            {navLinks.map(([title, href]) => (
-              <a key={title} href={href} onClick={() => setMenuOpen(false)}>
-                {title}
+      {/* Mobile Drawer */}
+      {menuOpen && (
+        <div className="hud-mobile-drawer">
+          <div className="mobile-drawer-links">
+            {navLinks.map((item) => (
+              <a
+                key={item.name}
+                href={item.href}
+                className="mobile-drawer-link"
+                onClick={() => setMenuOpen(false)}
+              >
+                {item.name}
               </a>
             ))}
+          </div>
 
-            {/* Quick Action Icons: Wishlist & Cart */}
-            <div className="nav-shop-actions">
-              <button
-                type="button"
-                className="nav-icon-btn"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setIsWishlistOpen(true);
-                }}
-                title="View Saved Wishlist"
-                aria-label={`Wishlist with ${wishlistCount} items`}
-              >
-                <Heart size={16} />
-                {wishlistCount > 0 && (
-                  <span className="nav-icon-badge nav-icon-badge-wishlist">{wishlistCount}</span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                className="nav-icon-btn"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setIsCartOpen(true);
-                }}
-                title="View Enrollment Cart"
-                aria-label={`Shopping cart with ${cartCount} items`}
-              >
-                <ShoppingCart size={16} />
-                {cartCount > 0 && (
-                  <span className="nav-icon-badge">{cartCount}</span>
-                )}
-              </button>
-            </div>
-
+          <div className="mobile-drawer-footer">
             <button
-              className="nav-platform"
+              type="button"
+              className="hud-client-portal-btn mobile-portal-btn mono"
               onClick={() => {
                 setMenuOpen(false);
                 onOpenPlatform();
               }}
             >
-              {user ? (
-                <>
-                  <User size={14} />
-                  <span>{user.name.split(' ')[0]}</span>
-                  <small className="nav-role-badge">{user.role}</small>
-                </>
-              ) : (
-                <>
-                  Platform <ArrowUpRight size={14} />
-                </>
-              )}
-            </button>
-
-            <a href="#contact" className="nav-contact" onClick={() => setMenuOpen(false)}>
-              Let’s talk <ArrowUpRight size={14} />
-            </a>
-          </nav>
-
-          <div className="nav-mobile-right">
-            <button
-              type="button"
-              className="nav-icon-btn mobile-icon-btn"
-              onClick={() => setIsCartOpen(true)}
-              aria-label={`Cart with ${cartCount} items`}
-            >
-              <ShoppingCart size={18} />
-              {cartCount > 0 && (
-                <span className="nav-icon-badge">{cartCount}</span>
-              )}
-            </button>
-
-            <button
-              className="mobile-toggle"
-              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-              onClick={() => setMenuOpen(!menuOpen)}
-            >
-              {menuOpen ? <X /> : <Menu />}
+              <span>CLIENT PORTAL</span>
+              <ArrowUpRight size={13} />
             </button>
           </div>
         </div>
-      </header>
-    </>
+      )}
+    </header>
   );
 }
-

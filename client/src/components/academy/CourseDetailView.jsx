@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, ArrowLeft } from 'lucide-react';
 import Quiz from './Quiz.jsx';
 
 export default function CourseDetailView({
@@ -15,7 +15,7 @@ export default function CourseDetailView({
   return (
     <>
       <button className="platform-back" onClick={onBack}>
-        ← Back to courses
+        <ArrowLeft size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} /> Back to courses
       </button>
 
       <p className="platform-muted">{course.summary}</p>

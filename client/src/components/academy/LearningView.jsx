@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, ArrowUpRight, Plus } from 'lucide-react';
 
 export default function LearningView({
   courses = [],
@@ -35,11 +35,11 @@ export default function LearningView({
 
               {enrollment ? (
                 <button onClick={() => onOpenCourse(enrollment.course || c)}>
-                  Continue ↗
+                  Continue <ArrowUpRight size={13} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} />
                 </button>
               ) : c._id ? (
                 <button onClick={() => onEnroll(c)}>
-                  Enroll +
+                  Enroll <Plus size={13} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} />
                 </button>
               ) : (
                 <span className="platform-sample-tag">SAMPLE TRACK</span>

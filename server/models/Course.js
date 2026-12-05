@@ -31,6 +31,7 @@ const courseSchema = new mongoose.Schema({
   targetAudience: [{ type: String }],
   thumbnail: { type: String, default: '' },
   bannerImage: { type: String, default: '' },
+  price: { type: Number, default: 199 },
   modules: { type: mongoose.Schema.Types.Mixed, default: [] },
   labs: { type: mongoose.Schema.Types.Mixed, default: [] },
   capstoneProject: { type: mongoose.Schema.Types.Mixed, default: null },

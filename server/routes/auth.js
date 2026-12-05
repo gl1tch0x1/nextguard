@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
 import User from '../models/User.js';
 import jwt from 'jsonwebtoken';
 import { requireAuth, signSession, sessionCookieOptions, cookieName } from '../middleware/auth.js';
@@ -68,22 +69,25 @@ router.post('/forgot-password', async (req, res, next) => {
     if (!user) {
       return res.json({
         success: true,
-        message: 'If an account exists with that email, a password recovery code has been generated.'
+        message: 'If an account exists with that email, a password recovery link has been sent.'
       });
     }
 
-    // 6-digit recovery code
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    user.resetPasswordToken = code;
+    // Generate cryptographically random token
+    const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    
+    user.resetPasswordToken = tokenHash;
     user.resetPasswordExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
     await user.save();
 
-    console.log(`[AUTH] Password recovery code for ${email}: ${code}`);
+    // In production, send email with the token
+    // For now, log it (should be replaced with email service)
+    console.log(`[AUTH] Password recovery token for ${email}: ${token}`);
 
     res.json({
       success: true,
-      message: 'Password recovery verification code generated.',
-      recoveryCode: code
+      message: 'If an account exists with that email, a password recovery link has been sent.'
     });
   } catch (e) {
     next(e);
@@ -93,24 +97,26 @@ router.post('/forgot-password', async (req, res, next) => {
 router.post('/reset-password', async (req, res, next) => {
   try {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
 
-    if (!emailPattern.test(email) || !code) {
-      return res.status(400).json({ error: 'Email and verification code are required.' });
+    if (!emailPattern.test(email) || !token) {
+      return res.status(400).json({ error: 'Email and recovery token are required.' });
     }
     if (newPassword.length < 8 || newPassword.length > 128) {
       return res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
     }
 
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
     const user = await User.findOne({
       email,
-      resetPasswordToken: code,
+      resetPasswordToken: tokenHash,
       resetPasswordExpires: { $gt: new Date() }
     }).select('+passwordHash +resetPasswordToken +resetPasswordExpires');
 
     if (!user) {
-      return res.status(400).json({ error: 'Invalid or expired recovery verification code.' });
+      return res.status(400).json({ error: 'Invalid or expired recovery token.' });
     }
 
     user.passwordHash = await bcrypt.hash(newPassword, 12);
@@ -152,9 +158,14 @@ router.post('/change-password', requireAuth, async (req, res, next) => {
     }
 
     user.passwordHash = await bcrypt.hash(newPassword, 12);
+    // Invalidate all existing sessions by updating session version
+    user.sessionVersion = (user.sessionVersion || 0) + 1;
     await user.save();
 
-    res.json({ success: true, message: 'Password changed successfully.' });
+    // Clear current session cookie
+    res.clearCookie(cookieName, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/' });
+
+    res.json({ success: true, message: 'Password changed successfully. Please sign in again.' });
   } catch (e) {
     next(e);
   }

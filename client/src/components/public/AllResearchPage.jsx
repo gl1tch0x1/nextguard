@@ -14,7 +14,8 @@ import {
   Share2,
   CheckCircle2,
   AlertCircle,
-  RefreshCw
+  RefreshCw,
+  X
 } from 'lucide-react';
 import { apiRequest } from '../../api/client.js';
 import { Button } from '../ui/button.jsx';
@@ -174,8 +175,9 @@ export default function AllResearchPage({
                   type="button"
                   className="search-clear-btn"
                   onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
                 >
-                  ✕
+                  <X size={14} />
                 </button>
               )}
             </div>
@@ -263,10 +265,7 @@ export default function AllResearchPage({
                     aria-label={`Read research paper: ${paper.title}`}
                   >
                     <div className="card-top-bar">
-                      <div className="card-icon-wrap">
-                        <Icon size={20} />
-                      </div>
-                      <span className="card-num mono">/{num}</span>
+                      <Icon size={18} className="card-top-icon" />
                       <span className="card-category mono">{paper.category}</span>
                     </div>
 

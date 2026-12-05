@@ -78,7 +78,7 @@ export default function CourseDetailPage({
     apiRequest(`/courses/${courseSlug}`)
       .then((data) => {
         const remoteCourse = data?.course || {};
-        if (remoteCourse.title || fallbackTrack) {
+        if (remoteCourse.title) {
           const merged = {
             ...(fallbackTrack || {}),
             ...remoteCourse,
@@ -102,11 +102,8 @@ export default function CourseDetailPage({
         }
       })
       .catch((err) => {
-        if (fallbackTrack) {
-          setTrack(fallbackTrack);
-        } else {
-          setError(err.message || 'Unable to connect to course database.');
-        }
+        // Do not fall back to static content - treat API errors as authoritative
+        setError(err.message || 'Unable to connect to course database.');
       })
       .finally(() => {
         setLoading(false);

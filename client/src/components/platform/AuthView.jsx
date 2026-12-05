@@ -12,7 +12,9 @@ import {
   AlertCircle,
   Mail,
   User,
-  GraduationCap
+  GraduationCap,
+  Shield,
+  Laptop
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -195,7 +197,6 @@ export default function AuthView({ onSuccess }) {
           </div>
           <div className="auth-brand-info">
             <span className="auth-brand-name">NEXGUARD</span>
-            <span className="auth-brand-badge">ENTERPRISE</span>
           </div>
         </div>
 
@@ -300,7 +301,8 @@ export default function AuthView({ onSuccess }) {
                   }}
                   title="demo@nexguard.io (Command Center)"
                 >
-                  🛡️ Admin
+                  <Shield size={13} style={{ marginRight: '5px', verticalAlign: '-1px' }} />
+                  Admin
                 </button>
                 <button
                   type="button"
@@ -322,7 +324,8 @@ export default function AuthView({ onSuccess }) {
                   }}
                   title="instructor@nexguard.io (Instructor Studio)"
                 >
-                  🎓 Instructor
+                  <GraduationCap size={13} style={{ marginRight: '5px', verticalAlign: '-1px' }} />
+                  Instructor
                 </button>
                 <button
                   type="button"
@@ -344,7 +347,8 @@ export default function AuthView({ onSuccess }) {
                   }}
                   title="student@nexguard.io (Student Workspace & Labs)"
                 >
-                  💻 Student
+                  <Laptop size={13} style={{ marginRight: '5px', verticalAlign: '-1px' }} />
+                  Student
                 </button>
               </div>
             </div>

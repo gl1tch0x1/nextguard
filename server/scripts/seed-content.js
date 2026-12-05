@@ -558,19 +558,21 @@ async function seedDatabase() {
       });
       console.log(`Created primary administrator: ${adminEmail}`);
     } else {
-      adminUser.role = 'administrator';
-      adminUser.active = true;
-      await adminUser.save();
-      console.log(`Verified primary administrator: ${adminEmail}`);
+      // Only update role if not already administrator
+      if (adminUser.role !== 'administrator') {
+        adminUser.role = 'administrator';
+        adminUser.active = true;
+        await adminUser.save();
+        console.log(`Restored administrator role: ${adminEmail}`);
+      } else {
+        console.log(`Verified primary administrator: ${adminEmail}`);
+      }
     }
 
-    // B. PURGE EVERY OTHER USER - Only Admin Should Exist!
-    const deleteResult = await User.deleteMany({ email: { $ne: adminEmail } });
-    console.log(`Purged all other non-admin users: removed ${deleteResult.deletedCount} users. Only administrator remains.`);
-
-    // Also purge stale enrollments or lab sessions of purged users
-    await Enrollment.deleteMany({ user: { $ne: adminUser._id } });
-    await LabSession.deleteMany({ user: { $ne: adminUser._id } });
+    // WARNING: Destructive user purging has been REMOVED
+    // Previously this script would delete all users except admin
+    // This is no longer safe for production environments
+    // If you need to reset the database, use a separate reset script
 
     // C. Seed Courses (from academy/courses/*.json if available, else starterCourses)
     let coursesToSeed = starterCourses;
@@ -637,7 +639,7 @@ async function seedDatabase() {
     }
     console.log(`Seeded ${starterResearch.length} research publications in database.`);
 
-    console.log('\nSUCCESS: Database populated! Everything is stored in MongoDB, with strictly 1 administrator account.');
+    console.log('\nSUCCESS: Database populated! Everything is stored in MongoDB. User data preserved.');
   } finally {
     await mongoose.disconnect();
     console.log('MongoDB connection closed.');

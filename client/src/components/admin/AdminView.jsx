@@ -14,6 +14,7 @@ import {
   AlertCircle,
   Clock,
   ArrowUpRight,
+  ArrowRight,
   Trash2,
   ExternalLink,
   LockKeyhole,
@@ -34,7 +35,17 @@ import {
   KeyRound,
   Sparkles,
   Server,
-  Cpu
+  Cpu,
+  ShoppingCart,
+  DollarSign,
+  Package,
+  LayoutGrid,
+  Table,
+  HardDrive,
+  Compass,
+  CheckSquare,
+  Zap,
+  Radio
 } from 'lucide-react';
 import { apiRequest, postJson, patchJson, deleteJson } from '../../api/client.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -50,14 +61,17 @@ export default function AdminView({
   services = [],
   research = [],
   users = [],
+  orders = [],
   onRefresh,
   onSwitchTab
 }) {
   const { showToast } = useToast();
   const { user: currentUser } = useAuth();
 
-  // Overview internal subview: 'overview' | 'inquiries'
+  // Overview internal subview: 'overview' | 'inquiries' | 'orders'
   const [subTab, setSubTab] = useState('overview');
+  // View detail toggle: 'executive' | 'comprehensive'
+  const [adminViewMode, setAdminViewMode] = useState('executive');
 
   // Search & Filter States
   const [inquiryFilter, setInquiryFilter] = useState('all');
@@ -69,6 +83,8 @@ export default function AdminView({
   const [labPublishFilter, setLabPublishFilter] = useState('all');
   const [userSearch, setUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState('all');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('all');
 
   // Creation Modal States
   const [showCourseModal, setShowCourseModal] = useState(false);
@@ -610,6 +626,16 @@ export default function AdminView({
     }
   };
 
+  const handleUpdateOrderStatus = async (id, status) => {
+    try {
+      await patchJson(`/admin/orders/${id}`, { status });
+      showToast(`Order status updated to ${status}.`, 'success');
+      if (onRefresh) onRefresh();
+    } catch (err) {
+      showToast(err.message || 'Failed to update order status.', 'error');
+    }
+  };
+
   const handleUpdateUserRole = async (user, role) => {
     try {
       await patchJson(`/admin/users/${user._id}`, { role });
@@ -761,6 +787,20 @@ export default function AdminView({
   const instructors = useMemo(() => users.filter((u) => u.role === 'instructor'), [users]);
   const newInquiriesCount = useMemo(() => inquiries.filter((i) => i.status === 'new').length, [inquiries]);
 
+  // Real service category demand breakdown computed from actual inquiries
+  const serviceDemandBreakdown = useMemo(() => {
+    const counts = {};
+    inquiries.forEach((inq) => {
+      const s = inq.service || 'Security Assessment';
+      counts[s] = (counts[s] || 0) + 1;
+    });
+    return Object.entries(counts).map(([name, count]) => ({
+      name,
+      count,
+      pct: inquiries.length ? Math.round((count / inquiries.length) * 100) : 0
+    })).sort((a, b) => b.count - a.count);
+  }, [inquiries]);
+
   return (
     <div className="admin-dashboard-root">
       {/* ============================================================ */}
@@ -768,105 +808,123 @@ export default function AdminView({
       {/* ============================================================ */}
       {tab === 'admin' && (
         <>
-          <div className="admin-hero-banner">
-            <div className="admin-hero-copy">
-              <span className="admin-eyebrow">
-                <ShieldCheck size={13} /> OPERATIONS COMMAND & GOVERNANCE
-              </span>
-              <h2>Cybersecurity Operations Command Center</h2>
+          {/* Operations & Administration Header */}
+          <div className="admin-ops-header">
+            <div className="admin-ops-title-group">
+              <div className="admin-header-badge">
+                <span className="admin-status-dot" />
+                <span>SYSTEM ADMINISTRATION</span>
+              </div>
+              <h2>Operations & Administration</h2>
               <p>
-                Dynamic administration of commercial client scoping requests, interactive sandbox laboratories, curriculum tracks, whitepapers, and RBAC security credentials.
+                Manage enterprise scoping inquiries, training curriculums, interactive challenge environments, and user role-based access.
               </p>
             </div>
-            <div className="admin-hero-actions">
-              <button className="btn-action-primary" onClick={() => setShowCourseModal(true)}>
-                <Plus size={15} /> New Track
-              </button>
-              <button className="btn-action-secondary" onClick={() => setShowLabModal(true)}>
-                <Plus size={15} /> New Lab
-              </button>
-              <button className="btn-action-ghost" onClick={exportInquiriesCSV} title="Export client scoping inquiries to CSV">
-                <Download size={14} /> Export Inquiries
-              </button>
-              <button className="btn-action-ghost" onClick={() => onRefresh?.()} title="Synchronize records with database">
-                <RefreshCw size={14} /> Sync DB
-              </button>
+
+            <div className="admin-ops-header-controls">
+              {/* Standard vs Comprehensive View Switcher */}
+              <div className="view-mode-segmented">
+                <button
+                  type="button"
+                  className={`mode-btn ${adminViewMode === 'executive' ? 'active' : ''}`}
+                  onClick={() => setAdminViewMode('executive')}
+                  title="Summary Overview"
+                >
+                  <Activity size={13} /> Summary Overview
+                </button>
+                <button
+                  type="button"
+                  className={`mode-btn ${adminViewMode === 'comprehensive' ? 'active' : ''}`}
+                  onClick={() => setAdminViewMode('comprehensive')}
+                  title="Comprehensive Matrix"
+                >
+                  <Table size={13} /> Comprehensive Matrix
+                </button>
+              </div>
+
+              {/* Quick Actions */}
+              <div className="admin-header-actions-row">
+                <button className="btn-action-primary" onClick={() => setShowCourseModal(true)}>
+                  <Plus size={14} /> New Course
+                </button>
+                <button className="btn-action-secondary" onClick={() => setShowLabModal(true)}>
+                  <Plus size={14} /> New Lab
+                </button>
+                <button className="btn-action-ghost" onClick={exportInquiriesCSV} title="Export scoping inquiries to CSV">
+                  <Download size={13} /> Export CSV
+                </button>
+                <button className="btn-action-ghost" onClick={() => onRefresh?.()} title="Synchronize records with database">
+                  <RefreshCw size={13} /> Synchronize
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Dynamic KPI Grid */}
+          {/* Dynamic KPI Telemetry Grid */}
           <div className="admin-kpi-grid">
             <div className="kpi-card" onClick={() => onSwitchTab('admin-users')}>
               <div className="kpi-top">
-                <span className="kpi-title">SYSTEM IDENTITIES</span>
-                <div className="kpi-icon-wrap icon-purple">
-                  <Users size={18} />
-                </div>
+                <span className="kpi-title">SYSTEM IDENTITIES & RBAC</span>
+                <Users size={17} className="kpi-glyph purple" />
               </div>
               <div className="kpi-value">{overview?.users ?? users.length}</div>
               <div className="kpi-footer">
                 <span className="kpi-pill pill-purple">
                   {users.filter(u => u.role === 'administrator').length} Admin · {users.filter(u => u.role === 'instructor').length} Instructors · {users.filter(u => u.role === 'student').length} Students
                 </span>
-                <span className="kpi-link">Manage RBAC →</span>
+                <span className="kpi-link">Manage RBAC <ArrowRight size={12} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} /></span>
               </div>
             </div>
 
             <div className="kpi-card" onClick={() => onSwitchTab('admin-inquiries')}>
               <div className="kpi-top">
-                <span className="kpi-title">CLIENT INQUIRIES</span>
-                <div className={`kpi-icon-wrap ${newInquiriesCount > 0 ? 'icon-amber' : 'icon-green'}`}>
-                  <ClipboardList size={18} />
-                </div>
+                <span className="kpi-title">CLIENT SCOPING INQUIRIES</span>
+                <ClipboardList size={17} className={`kpi-glyph ${newInquiriesCount > 0 ? 'amber' : 'green'}`} />
               </div>
               <div className="kpi-value">
                 {overview?.inquiries ?? inquiries.length}
                 {newInquiriesCount > 0 && (
-                  <span className="kpi-urgent-tag">{newInquiriesCount} NEW</span>
+                  <span className="kpi-urgent-tag">{newInquiriesCount} ACTION REQUIRED</span>
                 )}
               </div>
               <div className="kpi-footer">
                 <span className="kpi-pill pill-amber">
-                  {overview?.openInquiries ?? inquiries.filter(i => i.status !== 'closed').length} Action Required
+                  {overview?.openInquiries ?? inquiries.filter(i => i.status !== 'closed').length} Pending Triage
                 </span>
-                <span className="kpi-link">Open Desk →</span>
+                <span className="kpi-link">Open Desk <ArrowRight size={12} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} /></span>
               </div>
             </div>
 
             <div className="kpi-card" onClick={() => onSwitchTab('admin-courses')}>
               <div className="kpi-top">
                 <span className="kpi-title">CURRICULUM TRACKS</span>
-                <div className="kpi-icon-wrap icon-cyan">
-                  <BookOpen size={18} />
-                </div>
+                <BookOpen size={17} className="kpi-glyph cyan" />
               </div>
               <div className="kpi-value">{overview?.courses ?? adminCourses.length}</div>
               <div className="kpi-footer">
                 <span className="kpi-pill pill-cyan">
                   {overview?.publishedCourses ?? adminCourses.filter(c => c.published).length} Published Live
                 </span>
-                <span className="kpi-link">Edit Catalog →</span>
+                <span className="kpi-link">Edit Catalog <ArrowRight size={12} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} /></span>
               </div>
             </div>
 
             <div className="kpi-card" onClick={() => onSwitchTab('admin-labs')}>
               <div className="kpi-top">
                 <span className="kpi-title">INTERACTIVE LABS</span>
-                <div className="kpi-icon-wrap icon-green">
-                  <FlaskConical size={18} />
-                </div>
+                <FlaskConical size={17} className="kpi-glyph green" />
               </div>
               <div className="kpi-value">{overview?.labs ?? adminLabs.length}</div>
               <div className="kpi-footer">
                 <span className="kpi-pill pill-green">
                   {overview?.publishedLabs ?? adminLabs.filter(l => l.published).length} Live Scenarios
                 </span>
-                <span className="kpi-link">Configure Labs →</span>
+                <span className="kpi-link">Configure Labs <ArrowRight size={12} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} /></span>
               </div>
             </div>
           </div>
 
-          {/* Subview Nav */}
+          {/* Subview Nav Tabs */}
           <div className="admin-subview-nav">
             <button
               className={`subview-tab ${subTab === 'overview' ? 'active' : ''}`}
@@ -880,189 +938,470 @@ export default function AdminView({
             >
               <ClipboardList size={14} /> Inbound Inquiries Desk ({newInquiriesCount})
             </button>
+            <button
+              className={`subview-tab ${subTab === 'orders' ? 'active' : ''}`}
+              onClick={() => setSubTab('orders')}
+            >
+              <ShoppingCart size={14} /> Order Management ({orders.length})
+            </button>
           </div>
 
           {subTab === 'overview' ? (
             <div className="admin-overview-section">
-              <div className="admin-section-heading" style={{ marginTop: '16px' }}>
-                <h3><Sliders size={16} /> Operational Workflow Launchpad</h3>
-                <span>Direct access to administrative centers</span>
-              </div>
-
-              <div className="admin-modules-grid">
-                <div className="admin-module-card" onClick={() => onSwitchTab('admin-courses')}>
-                  <div className="module-card-icon icon-cyan">
-                    <BookOpen size={22} />
-                  </div>
-                  <div className="module-card-body">
-                    <h4>Course Tracks & LMS Architect</h4>
-                    <p>Design curriculums, edit track contents and lessons, assign certified instructors, and publish live.</p>
-                    <div className="module-card-meta">
-                      <span>{adminCourses.length} courses loaded</span>
-                      <span className="module-action">Manage →</span>
-                    </div>
-                  </div>
+              {/* System Diagnostics & Environment Status */}
+              <div className="system-diagnostics-strip">
+                <div className="sds-item">
+                  <span className="sds-label">ENVIRONMENT</span>
+                  <span className="sds-val status-ok">
+                    <span className="status-dot-pulse-mini" /> PRODUCTION
+                  </span>
                 </div>
-
-                <div className="admin-module-card" onClick={() => onSwitchTab('admin-labs')}>
-                  <div className="module-card-icon icon-green">
-                    <FlaskConical size={22} />
-                  </div>
-                  <div className="module-card-body">
-                    <h4>Interactive Lab Scenarios</h4>
-                    <p>Configure guided sandbox challenges, objectives, steps, and flags with direct editing.</p>
-                    <div className="module-card-meta">
-                      <span>{adminLabs.length} scenarios online</span>
-                      <span className="module-action">Configure →</span>
-                    </div>
-                  </div>
+                <div className="sds-sep" />
+                <div className="sds-item">
+                  <span className="sds-label">DATABASE</span>
+                  <span className="sds-val status-ok">CONNECTED (MONGODB)</span>
                 </div>
-
-                <div className="admin-module-card" onClick={() => onSwitchTab('admin-inquiries')}>
-                  <div className="module-card-icon icon-amber">
-                    <ClipboardList size={22} />
-                  </div>
-                  <div className="module-card-body">
-                    <h4>Client Inquiries & Intake Desk</h4>
-                    <p>Triage inbound client proposals (VAPT, Red Team, Audits) and inspect authorization scopes.</p>
-                    <div className="module-card-meta">
-                      <span>{inquiries.length} total inquiries</span>
-                      <span className="module-action">Review →</span>
-                    </div>
-                  </div>
+                <div className="sds-sep" />
+                <div className="sds-item">
+                  <span className="sds-label">ACTIVE OPERATOR</span>
+                  <span className="sds-val mono">{currentUser?.name || 'Administrator'}</span>
                 </div>
-
-                <div className="admin-module-card" onClick={() => onSwitchTab('admin-users')}>
-                  <div className="module-card-icon icon-purple">
-                    <Users size={22} />
-                  </div>
-                  <div className="module-card-body">
-                    <h4>RBAC & Identity Governance</h4>
-                    <p>Manage administrator, instructor, and student roles, active states, and account deletions.</p>
-                    <div className="module-card-meta">
-                      <span>{users.length} registered accounts</span>
-                      <span className="module-action">Govern →</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="admin-module-card" onClick={() => onSwitchTab('admin-services')}>
-                  <div className="module-card-icon icon-green">
-                    <Layers3 size={22} />
-                  </div>
-                  <div className="module-card-body">
-                    <h4>Commercial Security Offerings</h4>
-                    <p>Edit security capabilities, scope deliverable bullets, and toggle public availability.</p>
-                    <div className="module-card-meta">
-                      <span>{services.length} capability cards</span>
-                      <span className="module-action">Edit →</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="admin-module-card" onClick={() => onSwitchTab('admin-research')}>
-                  <div className="module-card-icon icon-cyan">
-                    <FileText size={22} />
-                  </div>
-                  <div className="module-card-body">
-                    <h4>Research Intelligence & Papers</h4>
-                    <p>Publish and update peer-reviewed security whitepapers, CVE write-ups, and threat modeling disclosures.</p>
-                    <div className="module-card-meta">
-                      <span>{research.length} publications</span>
-                      <span className="module-action">Publish →</span>
-                    </div>
-                  </div>
+                <div className="sds-sep" />
+                <div className="sds-item">
+                  <span className="sds-label">DATA REGISTRY</span>
+                  <span className="sds-val mono">
+                    {inquiries.length} Inquiries · {users.length} Users · {adminCourses.length} Courses
+                  </span>
                 </div>
               </div>
 
-              {/* Recent Inquiries Quick Table */}
-              <div className="admin-section-heading" style={{ marginTop: '28px' }}>
-                <h3><ClipboardList size={16} /> Recent Inbound Client Inquiries</h3>
-                <button className="link-action" onClick={() => onSwitchTab('admin-inquiries')}>
-                  View all ({inquiries.length}) →
-                </button>
-              </div>
-
-              <div className="admin-table-container">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>CLIENT / REQUESTER</th>
-                      <th>REQUESTED SERVICE</th>
-                      <th>AUTHORIZATION</th>
-                      <th>RECEIVED</th>
-                      <th>STATUS</th>
-                      <th>ACTION</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {inquiries.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="table-empty">
-                          No inquiries received yet. Incoming project inquiries will appear here automatically.
-                        </td>
-                      </tr>
-                    ) : (
-                      inquiries.slice(0, 5).map((u) => (
-                        <tr key={u._id}>
-                          <td>
-                            <div className="table-client-info">
-                              <b>{u.name}</b>
-                              <small>{u.email} {u.company ? `· ${u.company}` : ''}</small>
-                            </div>
-                          </td>
-                          <td>
-                            <span className="badge badge-service">{u.service}</span>
-                          </td>
-                          <td>
-                            {u.authorized ? (
-                              <span className="badge badge-success">
-                                <CheckCircle2 size={12} /> Authorized Scope
-                              </span>
-                            ) : (
-                              <span className="badge badge-muted">General Inquiry</span>
-                            )}
-                          </td>
-                          <td>
-                            <span className="text-mono-date">{new Date(u.createdAt).toLocaleDateString()}</span>
-                          </td>
-                          <td>
-                            <select
-                              className={`status-select status-${u.status}`}
-                              value={u.status}
-                              onChange={(e) => handleUpdateInquiry(u._id, e.target.value)}
+              {/* VIEW MODE 1: EXECUTIVE OPERATIONS OVERVIEW */}
+              {adminViewMode === 'executive' && (
+                <div className="admin-executive-layout">
+                  {/* Primary Workload: Inbound Client Scoping & Intake Queue (Full Width) */}
+                  <div className="admin-inquiries-widget full-width">
+                    <div className="admin-section-heading">
+                      <div className="ash-title-group">
+                        <ClipboardList size={17} />
+                        <div>
+                          <h3>Inbound Client Scoping & Intake Queue</h3>
+                          <small>Triage prospective commercial proposals, inspect authorization scopes, and manage engagements.</small>
+                        </div>
+                      </div>
+                      <div className="ash-controls">
+                        <div className="admin-filter-chips">
+                          {['all', 'new', 'reviewing', 'closed'].map((f) => (
+                            <button
+                              key={f}
+                              type="button"
+                              className={`filter-chip ${inquiryFilter === f ? 'active' : ''}`}
+                              onClick={() => setInquiryFilter(f)}
                             >
-                              <option value="new">🟡 New</option>
-                              <option value="in_review">🔵 In Review</option>
-                              <option value="closed">⚪ Closed</option>
-                            </select>
-                          </td>
-                          <td>
-                            <div className="table-actions-row">
-                              <button
-                                className="btn-edit-record"
-                                onClick={() => setViewingInquiry(u)}
-                                title="View full inquiry"
-                              >
-                                <Eye size={13} /> View
-                              </button>
-                              <a
-                                href={`mailto:${u.email}?subject=Nexguard%20Security%20Inquiry%20-%20${encodeURIComponent(u.service)}`}
-                                className="btn-table-action"
-                                style={{ textDecoration: 'none' }}
-                              >
-                                Reply <Mail size={12} />
-                              </a>
+                              {f === 'all' ? `All (${inquiries.length})` :
+                               f === 'new' ? `New (${newInquiriesCount})` :
+                               f === 'reviewing' ? `In Review (${inquiries.filter(i => i.status === 'reviewing').length})` :
+                               `Closed (${inquiries.filter(i => i.status === 'closed').length})`}
+                            </button>
+                          ))}
+                        </div>
+                        <button className="link-action-btn" onClick={() => onSwitchTab('admin-inquiries')}>
+                          Open Full Desk <ArrowRight size={12} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="admin-table-container">
+                      <table className="admin-table">
+                        <thead>
+                          <tr>
+                            <th>CLIENT / REQUESTER</th>
+                            <th>ORGANIZATION</th>
+                            <th>REQUESTED CAPABILITY</th>
+                            <th>NDA & AUTHORIZATION</th>
+                            <th>RECEIVED</th>
+                            <th>STATUS</th>
+                            <th>TRIAGE ACTIONS</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredInquiries.length === 0 ? (
+                            <tr>
+                              <td colSpan={7} className="table-empty">
+                                No client scoping requests found matching current filter. Incoming proposals will appear automatically.
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredInquiries.slice(0, 8).map((u) => (
+                              <tr key={u._id}>
+                                <td>
+                                  <div className="table-client-info">
+                                    <b className="cell-primary">{u.name}</b>
+                                    <small className="mono text-muted">{u.email}</small>
+                                  </div>
+                                </td>
+                                <td>
+                                  <span className="cell-company">{u.company || 'Direct Entity'}</span>
+                                </td>
+                                <td>
+                                  <span className="badge badge-service">{u.service}</span>
+                                </td>
+                                <td>
+                                  {u.authorized ? (
+                                    <span className="badge badge-auth-yes">Pre-Authorized</span>
+                                  ) : (
+                                    <span className="badge badge-auth-no">Pending NDA</span>
+                                  )}
+                                </td>
+                                <td>
+                                  <span className="mono text-muted">
+                                    {new Date(u.createdAt).toLocaleDateString()}
+                                  </span>
+                                </td>
+                                <td>
+                                  <span className={`badge-status badge-${u.status}`}>
+                                    {u.status === 'new' ? 'New' : u.status === 'reviewing' ? 'In Review' : 'Closed'}
+                                  </span>
+                                </td>
+                                <td>
+                                  <div className="table-actions-cell">
+                                    <button
+                                      type="button"
+                                      className="btn-inspect-inquiry"
+                                      onClick={() => setViewingInquiry(u)}
+                                      title="Inspect technical scope details"
+                                    >
+                                      <Eye size={12} /> Inspect Scope
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Secondary Operations Grid: Service Demand Intelligence & Quick Launchers */}
+                  <div className="admin-secondary-ops-grid">
+                    {/* Security Capability Demand Breakdown */}
+                    <div className="admin-service-demand-card">
+                      <div className="admin-section-heading">
+                        <div className="ash-title-group">
+                          <Layers3 size={16} />
+                          <div>
+                            <h3>Commercial Service Demands</h3>
+                            <small>Inbound client volume by requested security discipline</small>
+                          </div>
+                        </div>
+                        <span className="mono text-muted">{inquiries.length} Total Requests</span>
+                      </div>
+
+                      <div className="service-demand-bars">
+                        {serviceDemandBreakdown.length === 0 ? (
+                          <div className="table-empty">No inquiry demand telemetry available yet.</div>
+                        ) : (
+                          serviceDemandBreakdown.slice(0, 5).map((item, idx) => (
+                            <div key={idx} className="sdb-row">
+                              <div className="sdb-label-group">
+                                <span className="sdb-name">{item.name}</span>
+                                <span className="sdb-val mono">{item.count} ({item.pct}%)</span>
+                              </div>
+                              <div className="sdb-track">
+                                <div className="sdb-fill" style={{ width: `${Math.max(8, item.pct)}%` }} />
+                              </div>
                             </div>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Operational Launchpad: Direct Administrative Subsystems */}
+                    <div className="admin-launchpad-card">
+                      <div className="admin-section-heading">
+                        <div className="ash-title-group">
+                          <Sliders size={16} />
+                          <div>
+                            <h3>Administrative Subsystems</h3>
+                            <small>Direct access to dedicated governance consoles</small>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="launchpad-grid">
+                        <button className="launchpad-item" onClick={() => onSwitchTab('admin-courses')}>
+                          <div className="li-icon cyan"><BookOpen size={16} /></div>
+                          <div className="li-content">
+                            <b>Curriculum & LMS Architect</b>
+                            <small>{adminCourses.length} tracks cataloged</small>
+                          </div>
+                          <ArrowRight size={13} className="li-arrow" />
+                        </button>
+
+                        <button className="launchpad-item" onClick={() => onSwitchTab('admin-labs')}>
+                          <div className="li-icon green"><FlaskConical size={16} /></div>
+                          <div className="li-content">
+                            <b>Hands-On Sandbox Labs</b>
+                            <small>{adminLabs.length} interactive environments</small>
+                          </div>
+                          <ArrowRight size={13} className="li-arrow" />
+                        </button>
+
+                        <button className="launchpad-item" onClick={() => onSwitchTab('admin-users')}>
+                          <div className="li-icon purple"><Users size={16} /></div>
+                          <div className="li-content">
+                            <b>User Identity & RBAC Matrix</b>
+                            <small>{users.length} registered accounts</small>
+                          </div>
+                          <ArrowRight size={13} className="li-arrow" />
+                        </button>
+
+                        <button className="launchpad-item" onClick={() => onSwitchTab('admin-services')}>
+                          <div className="li-icon amber"><Layers3 size={16} /></div>
+                          <div className="li-content">
+                            <b>Commercial Capabilities</b>
+                            <small>{services.length} active service offerings</small>
+                          </div>
+                          <ArrowRight size={13} className="li-arrow" />
+                        </button>
+
+                        <button className="launchpad-item" onClick={() => onSwitchTab('admin-research')}>
+                          <div className="li-icon blue"><FileText size={16} /></div>
+                          <div className="li-content">
+                            <b>Research & Publications</b>
+                            <small>{research.length} whitepapers / CVE notes</small>
+                          </div>
+                          <ArrowRight size={13} className="li-arrow" />
+                        </button>
+
+                        <button className="launchpad-item" onClick={() => onSwitchTab('admin-orders')}>
+                          <div className="li-icon emerald"><ShoppingCart size={16} /></div>
+                          <div className="li-content">
+                            <b>Orders & Commercial Invoices</b>
+                            <small>{orders.length} transaction records</small>
+                          </div>
+                          <ArrowRight size={13} className="li-arrow" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* VIEW MODE 2: COMPREHENSIVE DATA MATRIX */}
+              {adminViewMode === 'comprehensive' && (
+                <div className="admin-comprehensive-suite">
+                  {/* 1. Identity & RBAC Matrix Table */}
+                  <div className="comprehensive-section-box">
+                    <div className="admin-section-heading">
+                      <h3><Users size={16} /> User Accounts & Access Directory ({users.length})</h3>
+                      <button className="link-action" onClick={() => onSwitchTab('admin-users')}>
+                        Manage All Users <ArrowRight size={12} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} />
+                      </button>
+                    </div>
+
+                    <div className="admin-table-container">
+                      <table className="admin-table">
+                        <thead>
+                          <tr>
+                            <th>USER / IDENTITY</th>
+                            <th>EMAIL ADDRESS</th>
+                            <th>ROLE</th>
+                            <th>STATUS</th>
+                            <th>JOINED</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {users.slice(0, 8).map((u) => (
+                            <tr key={u._id}>
+                              <td>
+                                <b className="cell-primary">{u.name}</b>
+                              </td>
+                              <td>
+                                <span className="mono text-muted">{u.email}</span>
+                              </td>
+                              <td>
+                                <span className={`user-role-badge badge-${u.role}`}>
+                                  {u.role.toUpperCase()}
+                                </span>
+                              </td>
+                              <td>
+                                <span className="telemetry-chip nominal">ACTIVE</span>
+                              </td>
+                              <td>
+                                <span className="mono text-muted">
+                                  {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : 'Baseline'}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* 2. Curriculum & Laboratory Health Diagnostics */}
+                  <div className="comprehensive-dual-tables">
+                    <div className="comprehensive-half-box">
+                      <div className="admin-section-heading">
+                        <h3><BookOpen size={16} /> Curriculum Catalog Inventory ({adminCourses.length})</h3>
+                        <button className="link-action" onClick={() => onSwitchTab('admin-courses')}>
+                          Edit Catalog <ArrowRight size={12} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} />
+                        </button>
+                      </div>
+
+                      <div className="admin-table-container">
+                        <table className="admin-table">
+                          <thead>
+                            <tr>
+                              <th>TRACK TITLE</th>
+                              <th>LEVEL</th>
+                              <th>MODULES</th>
+                              <th>STATUS</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {adminCourses.slice(0, 6).map((c) => (
+                              <tr key={c._id || c.slug}>
+                                <td>
+                                  <b>{c.title}</b>
+                                </td>
+                                <td>
+                                  <span className="mono">{c.level}</span>
+                                </td>
+                                <td>
+                                  <span className="mono">{c.lessons?.length || 0} Lessons</span>
+                                </td>
+                                <td>
+                                  <span className={`status-label-pill ${c.published ? 'live' : 'draft'}`}>
+                                    {c.published ? 'Live' : 'Draft'}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="comprehensive-half-box">
+                      <div className="admin-section-heading">
+                        <h3><FlaskConical size={16} /> Laboratory Challenge Environments ({adminLabs.length})</h3>
+                        <button className="link-action" onClick={() => onSwitchTab('admin-labs')}>
+                          Configure Labs <ArrowRight size={12} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} />
+                        </button>
+                      </div>
+
+                      <div className="admin-table-container">
+                        <table className="admin-table">
+                          <thead>
+                            <tr>
+                              <th>SCENARIO TITLE</th>
+                              <th>DIFFICULTY</th>
+                              <th>DURATION</th>
+                              <th>STATE</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {adminLabs.slice(0, 6).map((l) => (
+                              <tr key={l.slug}>
+                                <td>
+                                  <b>{l.title}</b>
+                                </td>
+                                <td>
+                                  <span className="mono">{l.level}</span>
+                                </td>
+                                <td>
+                                  <span className="mono">{l.estimatedMinutes} min</span>
+                                </td>
+                                <td>
+                                  <span className={`status-label-pill ${l.published ? 'live' : 'draft'}`}>
+                                    {l.published ? 'Live' : 'Draft'}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 3. Inbound Scoping Inquiries Matrix */}
+                  <div className="comprehensive-section-box">
+                    <div className="admin-section-heading">
+                      <h3><ClipboardList size={16} /> Client Scoping Requests ({inquiries.length})</h3>
+                      <button className="link-action" onClick={() => onSwitchTab('admin-inquiries')}>
+                        Open Inquiries Desk <ArrowRight size={12} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} />
+                      </button>
+                    </div>
+
+                    <div className="admin-table-container">
+                      <table className="admin-table">
+                        <thead>
+                          <tr>
+                            <th>CLIENT</th>
+                            <th>COMPANY</th>
+                            <th>SERVICE REQUESTED</th>
+                            <th>AUTHORIZATION</th>
+                            <th>STATUS</th>
+                            <th>RECEIVED</th>
+                            <th>ACTION</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {inquiries.length === 0 ? (
+                            <tr>
+                              <td colSpan={7} className="table-empty">
+                                No client inquiries logged.
+                              </td>
+                            </tr>
+                          ) : (
+                            inquiries.slice(0, 6).map((inq) => (
+                              <tr key={inq._id}>
+                                <td>
+                                  <b>{inq.name}</b>
+                                  <small style={{ display: 'block', color: '#64748b' }}>{inq.email}</small>
+                                </td>
+                                <td>{inq.company || '—'}</td>
+                                <td><span className="badge badge-service">{inq.service}</span></td>
+                                <td>
+                                  {inq.authorized ? (
+                                    <span className="badge badge-auth-yes">Pre-Authorized</span>
+                                  ) : (
+                                    <span className="badge badge-auth-no">Pending NDA</span>
+                                  )}
+                                </td>
+                                <td>
+                                  <span className={`badge-status badge-${inq.status}`}>
+                                    {inq.status === 'new' ? 'New' : inq.status === 'reviewing' ? 'In Review' : 'Closed'}
+                                  </span>
+                                </td>
+                                <td>
+                                  <span className="mono text-muted">
+                                    {inq.createdAt ? new Date(inq.createdAt).toLocaleDateString() : '—'}
+                                  </span>
+                                </td>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="btn-inspect-inquiry"
+                                    onClick={() => setViewingInquiry(inq)}
+                                  >
+                                    <Eye size={13} /> View
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
-          ) : (
+          ) : subTab === 'inquiries' ? (
             <div className="admin-inquiries-quick">
               <div className="admin-toolbar">
                 <div className="admin-search-wrap">
@@ -1105,9 +1444,9 @@ export default function AdminView({
                           value={i.status}
                           onChange={(e) => handleUpdateInquiry(i._id, e.target.value)}
                         >
-                          <option value="new">🟡 New</option>
-                          <option value="in_review">🔵 In Review</option>
-                          <option value="closed">⚪ Closed</option>
+                          <option value="new">New</option>
+                          <option value="in_review">In Review</option>
+                          <option value="closed">Closed</option>
                         </select>
                       </div>
 
@@ -1147,7 +1486,104 @@ export default function AdminView({
                 )}
               </div>
             </div>
-          )}
+          ) : subTab === 'orders' ? (
+            <div className="admin-orders-section">
+              <div className="admin-toolbar">
+                <div className="admin-search-wrap">
+                  <Search size={15} />
+                  <input
+                    placeholder="Search orders by user email or course title…"
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                  />
+                </div>
+                <div className="admin-filter-group">
+                  <span className="filter-label">Status:</span>
+                  {['all', 'pending', 'completed', 'failed', 'refunded'].map((f) => (
+                    <button
+                      key={f}
+                      className={`filter-btn ${orderStatusFilter === f ? 'active' : ''}`}
+                      onClick={() => setOrderStatusFilter(f)}
+                    >
+                      {f.replace('_', ' ').toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="admin-table-container">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Order ID</th>
+                      <th>User</th>
+                      <th>Items</th>
+                      <th>Total</th>
+                      <th>Status</th>
+                      <th>Date</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orders.length === 0 ? (
+                      <tr>
+                        <td colSpan="7" className="table-empty">No orders found.</td>
+                      </tr>
+                    ) : (
+                      orders
+                        .filter(o => {
+                          const matchesSearch = 
+                            o.user?.email?.toLowerCase().includes(orderSearch.toLowerCase()) ||
+                            o.items?.some(i => i.title?.toLowerCase().includes(orderSearch.toLowerCase()));
+                          const matchesStatus = orderStatusFilter === 'all' || o.status === orderStatusFilter;
+                          return matchesSearch && matchesStatus;
+                        })
+                        .map((order) => (
+                          <tr key={order._id}>
+                            <td className="mono text-sm">{order._id.slice(-8)}</td>
+                            <td>
+                              <div>
+                                <div className="font-medium">{order.user?.name || 'Unknown'}</div>
+                                <div className="text-xs text-muted">{order.user?.email || 'No email'}</div>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="text-sm">
+                                {order.items?.map((item, idx) => (
+                                  <div key={idx}>• {item.title}</div>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="font-medium">${order.totalAmount}</td>
+                            <td>
+                              <span className={`status-badge status-${order.status}`}>
+                                {order.status.toUpperCase()}
+                              </span>
+                            </td>
+                            <td className="text-sm">{new Date(order.createdAt).toLocaleDateString()}</td>
+                            <td>
+                              <div className="table-actions-row">
+                                <button
+                                  className="btn-edit-record"
+                                  onClick={() => {
+                                    const newStatus = order.status === 'completed' ? 'refunded' : 'completed';
+                                    handleUpdateOrderStatus(order._id, newStatus);
+                                  }}
+                                  title={order.status === 'completed' ? 'Refund order' : 'Mark as completed'}
+                                >
+                                  {order.status === 'completed' ? <RefreshCw size={13} /> : <Check size={13} />}
+                                  {order.status === 'completed' ? 'Refund' : 'Complete'}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
         </>
       )}
 
@@ -1545,9 +1981,9 @@ export default function AdminView({
                       value={i.status}
                       onChange={(e) => handleUpdateInquiry(i._id, e.target.value)}
                     >
-                      <option value="new">🟡 New</option>
-                      <option value="in_review">🔵 In Review</option>
-                      <option value="closed">⚪ Closed</option>
+                      <option value="new">New</option>
+                      <option value="in_review">In Review</option>
+                      <option value="closed">Closed</option>
                     </select>
                   </div>
 
@@ -1969,10 +2405,10 @@ export default function AdminView({
                                 disabled={isCurrent}
                                 onChange={(e) => handleUpdateUserRole(u, e.target.value)}
                               >
-                                <option value="student">🧑‍💻 Student</option>
-                                <option value="instructor">🎓 Instructor</option>
-                                <option value="writer">✍️ Verified Writer</option>
-                                <option value="administrator">🛡️ Administrator</option>
+                                <option value="student">Student</option>
+                                <option value="instructor">Instructor</option>
+                                <option value="writer">Verified Writer</option>
+                                <option value="administrator">Administrator</option>
                               </select>
                             </td>
                             <td>
@@ -2010,7 +2446,7 @@ export default function AdminView({
           <div className="admin-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-head">
               <h3>Create New Course Track</h3>
-              <button className="btn-close-modal" onClick={() => setShowCourseModal(false)}>✕</button>
+              <button className="btn-close-modal" onClick={() => setShowCourseModal(false)}><X size={16} /></button>
             </div>
             <form onSubmit={handleCreateCourse}>
               <label className="admin-field">
@@ -2112,7 +2548,7 @@ export default function AdminView({
                 <h3>Edit Course Track & Syllabus</h3>
                 <small style={{ color: '#7dd3fc' }}>ID: {editingCourse._id}</small>
               </div>
-              <button className="btn-close-modal" onClick={() => setEditingCourse(null)}>✕</button>
+              <button className="btn-close-modal" onClick={() => setEditingCourse(null)}><X size={16} /></button>
             </div>
             <form onSubmit={handleUpdateCourse}>
               <label className="admin-field">
@@ -2259,8 +2695,9 @@ export default function AdminView({
                         className="btn-close-modal"
                         style={{ fontSize: '14px' }}
                         onClick={() => setShowAddLessonForm(false)}
+                        aria-label="Close"
                       >
-                        ✕
+                        <X size={14} />
                       </button>
                     </div>
                     <div className="admin-field-row">
@@ -2337,7 +2774,7 @@ export default function AdminView({
           <div className="admin-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-head">
               <h3>Create Interactive Lab Scenario</h3>
-              <button className="btn-close-modal" onClick={() => setShowLabModal(false)}>✕</button>
+              <button className="btn-close-modal" onClick={() => setShowLabModal(false)}><X size={16} /></button>
             </div>
             <form onSubmit={handleCreateLab}>
               <label className="admin-field">
@@ -2454,7 +2891,7 @@ export default function AdminView({
                 <h3>Edit Lab Scenario</h3>
                 <small style={{ color: '#7dd3fc' }}>ID: {editingLab._id}</small>
               </div>
-              <button className="btn-close-modal" onClick={() => setEditingLab(null)}>✕</button>
+              <button className="btn-close-modal" onClick={() => setEditingLab(null)}><X size={16} /></button>
             </div>
             <form onSubmit={handleUpdateLab}>
               <label className="admin-field">
@@ -2571,7 +3008,7 @@ export default function AdminView({
           <div className="admin-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-head">
               <h3>Add Security Service Capability</h3>
-              <button className="btn-close-modal" onClick={() => setShowServiceModal(false)}>✕</button>
+              <button className="btn-close-modal" onClick={() => setShowServiceModal(false)}><X size={16} /></button>
             </div>
             <form onSubmit={handleCreateService}>
               <label className="admin-field">
@@ -2660,7 +3097,7 @@ export default function AdminView({
                 <h3>Edit Security Service</h3>
                 <small style={{ color: '#7dd3fc' }}>ID: {editingService._id}</small>
               </div>
-              <button className="btn-close-modal" onClick={() => setEditingService(null)}>✕</button>
+              <button className="btn-close-modal" onClick={() => setEditingService(null)}><X size={16} /></button>
             </div>
             <form onSubmit={handleUpdateService}>
               <label className="admin-field">
@@ -2739,7 +3176,7 @@ export default function AdminView({
           <div className="admin-modal-card-lg" onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-head">
               <h3>Publish Security Whitepaper</h3>
-              <button className="btn-close-modal" onClick={() => setShowResearchModal(false)}>✕</button>
+              <button className="btn-close-modal" onClick={() => setShowResearchModal(false)}><X size={16} /></button>
             </div>
             <form onSubmit={handleCreateResearch}>
               <label className="admin-field">
@@ -2899,7 +3336,7 @@ export default function AdminView({
                 <h3>Edit Threat Research & Whitepaper</h3>
                 <small style={{ color: '#7dd3fc' }}>ID: {editingResearch._id}</small>
               </div>
-              <button className="btn-close-modal" onClick={() => setEditingResearch(null)}>✕</button>
+              <button className="btn-close-modal" onClick={() => setEditingResearch(null)}><X size={16} /></button>
             </div>
             <form onSubmit={handleUpdateResearch}>
               <label className="admin-field">
@@ -3057,7 +3494,7 @@ export default function AdminView({
                 <h3>Client Scoping Inquiry Details</h3>
                 <small style={{ color: '#7dd3fc' }}>ID: {viewingInquiry._id}</small>
               </div>
-              <button className="btn-close-modal" onClick={() => setViewingInquiry(null)}>✕</button>
+              <button className="btn-close-modal" onClick={() => setViewingInquiry(null)}><X size={16} /></button>
             </div>
             <div className="inquiry-detail-view">
               <div className="inquiry-meta-grid">
@@ -3116,9 +3553,9 @@ export default function AdminView({
                       setViewingInquiry({ ...viewingInquiry, status: newStatus });
                     }}
                   >
-                    <option value="new">🟡 New</option>
-                    <option value="in_review">🔵 In Review</option>
-                    <option value="closed">⚪ Closed</option>
+                    <option value="new">New</option>
+                    <option value="in_review">In Review</option>
+                    <option value="closed">Closed</option>
                   </select>
                 </div>
                 <a

@@ -20,7 +20,12 @@ import {
   ChevronRight,
   ShieldCheck,
   ExternalLink,
-  ImageIcon
+  ImageIcon,
+  ArrowLeft,
+  Activity,
+  LayoutGrid,
+  Table,
+  ArrowUpRight
 } from 'lucide-react';
 import { apiRequest, postJson, patchJson, deleteJson } from '../../api/client.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -30,6 +35,7 @@ export default function InstructorStudioView({ instructorCourses = [], onRefresh
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState('courses'); // 'courses' | 'research' | 'guidelines'
   const [search, setSearch] = useState('');
+  const [studioViewMode, setStudioViewMode] = useState('cards'); // 'cards' | 'matrix'
   
   // Research whitepapers states
   const [researchList, setResearchList] = useState([]);
@@ -349,29 +355,59 @@ export default function InstructorStudioView({ instructorCourses = [], onRefresh
     <div className="instructor-studio-container">
       {/* Studio Header Banner */}
       <div className="instructor-studio-header">
-        <div>
-          <span className="platform-kicker">
-            <Sliders size={14} /> INSTRUCTOR COMMAND & STUDIO
-          </span>
-          <h2>Cybersecurity Course Authoring Studio</h2>
+        <div className="instructor-header-copy">
+          <div className="instructor-header-badge">
+            <span className="admin-status-dot" />
+            <span>INSTRUCTOR STUDIO</span>
+          </div>
+          <h2>Curriculum & Course Authoring</h2>
           <p className="platform-muted" style={{ margin: '6px 0 0' }}>
-            Design learning tracks, author lesson outlines, and build interactive knowledge checks for assigned courses.
+            Author, structure, and publish comprehensive training curriculums, lesson modules, and interactive assessments.
           </p>
         </div>
 
-        <div className="instructor-header-stats">
-          <div className="studio-stat-box">
-            <small>ASSIGNED COURSES</small>
-            <b>{instructorCourses.length}</b>
+        <div className="instructor-header-right">
+          <div className="view-mode-segmented">
+            <button
+              type="button"
+              className={`mode-btn ${studioViewMode === 'cards' ? 'active' : ''}`}
+              onClick={() => setStudioViewMode('cards')}
+              title="Card Grid View"
+            >
+              <LayoutGrid size={13} /> Grid View
+            </button>
+            <button
+              type="button"
+              className={`mode-btn ${studioViewMode === 'matrix' ? 'active' : ''}`}
+              onClick={() => setStudioViewMode('matrix')}
+              title="Comprehensive Curriculum Matrix"
+            >
+              <Table size={13} /> Comprehensive Matrix
+            </button>
           </div>
-          <div className="studio-stat-box">
-            <small>TOTAL LESSONS</small>
-            <b>{totalLessons}</b>
-          </div>
-          <div className="studio-stat-box">
-            <small>KNOWLEDGE CHECKS</small>
-            <b>{totalQuizzes}</b>
-          </div>
+        </div>
+      </div>
+
+      <div className="instructor-kpi-bar">
+        <div className="studio-kpi-item">
+          <span className="skpi-lbl">ASSIGNED TRACKS</span>
+          <b className="skpi-num">{instructorCourses.length}</b>
+          <small className="skpi-sub">Curriculums assigned</small>
+        </div>
+        <div className="studio-kpi-item">
+          <span className="skpi-lbl">TOTAL LESSONS</span>
+          <b className="skpi-num">{totalLessons}</b>
+          <small className="skpi-sub">Technical modules</small>
+        </div>
+        <div className="studio-kpi-item">
+          <span className="skpi-lbl">KNOWLEDGE CHECKS</span>
+          <b className="skpi-num">{totalQuizzes}</b>
+          <small className="skpi-sub">Interactive assessments</small>
+        </div>
+        <div className="studio-kpi-item">
+          <span className="skpi-lbl">PUBLISHED LIVE</span>
+          <b className="skpi-num">{instructorCourses.filter(c => c.published).length}</b>
+          <small className="skpi-sub">Of {instructorCourses.length} active tracks</small>
         </div>
       </div>
 
@@ -382,7 +418,7 @@ export default function InstructorStudioView({ instructorCourses = [], onRefresh
           <div className="editor-top-bar">
             <div className="editor-title-group">
               <button className="btn-back-link" onClick={() => setEditingCourse(null)} disabled={busy}>
-                ← Back to Courses
+                <ArrowLeft size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} /> Back to Courses
               </button>
               <div>
                 <h3>{editingCourse.title}</h3>
@@ -665,51 +701,122 @@ export default function InstructorStudioView({ instructorCourses = [], onRefresh
                 />
               </div>
 
-              <div className="studio-course-cards-grid">
-                {filteredCourses.map((c) => (
-                  <article key={c._id || c.slug} className="studio-course-card">
-                    <div className="studio-card-head">
-                      <span className="category-pill">{c.category?.toUpperCase() || 'SECURITY'}</span>
-                      <div className="table-status-cell">
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={Boolean(c.published)}
-                          onClick={() => handleToggleCoursePublish(c)}
-                          className={`admin-toggle-btn ${c.published ? 'is-active' : 'is-inactive'}`}
-                          title={`Status: ${c.published ? 'Published' : 'Draft'}. Click to toggle.`}
-                        >
-                          <span className="toggle-thumb" />
-                        </button>
-                        <span className={`status-label-pill ${c.published ? 'live' : 'draft'}`}>
-                          {c.published ? 'Live' : 'Draft'}
-                        </span>
+              {studioViewMode === 'matrix' ? (
+                <div className="admin-table-container">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>TRACK NAME & DOMAIN</th>
+                        <th>LEVEL</th>
+                        <th>MODULES</th>
+                        <th>KNOWLEDGE CHECKS</th>
+                        <th>EST. DURATION</th>
+                        <th>PUBLISH STATE</th>
+                        <th>ACTIONS</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredCourses.map((c) => {
+                        const qCount = (c.lessons || []).reduce((sum, l) => sum + (l.quiz?.length || 0), 0);
+                        return (
+                          <tr key={c._id || c.slug}>
+                            <td>
+                              <div className="table-title-cell">
+                                <b className="cell-primary">{c.title}</b>
+                                <span className="cell-secondary">{c.category} · /{c.slug}</span>
+                              </div>
+                            </td>
+                            <td>
+                              <span className="level-badge mono">{c.level}</span>
+                            </td>
+                            <td>
+                              <span className="mono font-semibold">{c.lessons?.length || 0} Lessons</span>
+                            </td>
+                            <td>
+                              <span className="mono">{qCount} Quizzes</span>
+                            </td>
+                            <td>
+                              <span className="mono text-muted">{c.duration || 'Self-paced'}</span>
+                            </td>
+                            <td>
+                              <div className="table-status-cell">
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={Boolean(c.published)}
+                                  onClick={() => handleToggleCoursePublish(c)}
+                                  className={`admin-toggle-btn ${c.published ? 'is-active' : 'is-inactive'}`}
+                                  title="Toggle publish status"
+                                >
+                                  <span className="toggle-thumb" />
+                                </button>
+                                <span className={`status-label-pill ${c.published ? 'live' : 'draft'}`}>
+                                  {c.published ? 'Live' : 'Draft'}
+                                </span>
+                              </div>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn-matrix-action"
+                                onClick={() => startEditing(c)}
+                              >
+                                <Edit3 size={13} /> Edit Curriculum
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="studio-course-cards-grid">
+                  {filteredCourses.map((c) => (
+                    <article key={c._id || c.slug} className="studio-course-card">
+                      <div className="studio-card-head">
+                        <span className="category-pill">{c.category?.toUpperCase() || 'SECURITY'}</span>
+                        <div className="table-status-cell">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={Boolean(c.published)}
+                            onClick={() => handleToggleCoursePublish(c)}
+                            className={`admin-toggle-btn ${c.published ? 'is-active' : 'is-inactive'}`}
+                            title={`Status: ${c.published ? 'Published' : 'Draft'}. Click to toggle.`}
+                          >
+                            <span className="toggle-thumb" />
+                          </button>
+                          <span className={`status-label-pill ${c.published ? 'live' : 'draft'}`}>
+                            {c.published ? 'Live' : 'Draft'}
+                          </span>
+                        </div>
                       </div>
+
+                      <h3>{c.title}</h3>
+                      <p>{c.summary}</p>
+
+                      <div className="studio-card-meta">
+                        <span><Clock size={13} /> {c.duration || '4 weeks'}</span>
+                        <span><GraduationCap size={13} /> {c.level}</span>
+                        <span><Layers size={13} /> {c.lessons?.length || 0} Lessons</span>
+                      </div>
+
+                      <div className="studio-card-actions">
+                        <button className="btn-edit-course" onClick={() => startEditing(c)}>
+                          <Edit3 size={14} /> Author Lessons & Quizzes
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+
+                  {filteredCourses.length === 0 && (
+                    <div className="platform-empty" style={{ gridColumn: '1 / -1' }}>
+                      {search ? 'No courses match your search criteria.' : 'No courses are assigned to this instructor account yet.'}
                     </div>
-
-                    <h3>{c.title}</h3>
-                    <p>{c.summary}</p>
-
-                    <div className="studio-card-meta">
-                      <span><Clock size={13} /> {c.duration || '4 weeks'}</span>
-                      <span><GraduationCap size={13} /> {c.level}</span>
-                      <span><Layers size={13} /> {c.lessons?.length || 0} Lessons</span>
-                    </div>
-
-                    <div className="studio-card-actions">
-                      <button className="btn-edit-course" onClick={() => startEditing(c)}>
-                        <Edit3 size={14} /> Author Lessons & Quizzes
-                      </button>
-                    </div>
-                  </article>
-                ))}
-
-                {filteredCourses.length === 0 && (
-                  <div className="platform-empty" style={{ gridColumn: '1 / -1' }}>
-                    {search ? 'No courses match your search criteria.' : 'No courses are assigned to this instructor account yet.'}
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
           ) : activeTab === 'research' ? (
             /* Research Whitepapers Tab for Instructors & Verified Writers */
@@ -817,7 +924,9 @@ export default function InstructorStudioView({ instructorCourses = [], onRefresh
                   <div className="admin-modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '680px' }}>
                     <div className="admin-modal-head">
                       <h3>Author Technical Research Whitepaper</h3>
-                      <button className="btn-close-modal" onClick={() => setShowResearchModal(false)}>✕</button>
+                      <button className="btn-close-modal" onClick={() => setShowResearchModal(false)} aria-label="Close">
+                        <X size={16} />
+                      </button>
                     </div>
                     <form onSubmit={handleCreateWhitepaper}>
                       <label className="admin-field">

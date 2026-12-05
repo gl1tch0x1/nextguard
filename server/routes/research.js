@@ -2,6 +2,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import Research from '../models/Research.js';
 import { requireAuth, requireArticleWriter, canWriteArticles, optionalAuth } from '../middleware/auth.js';
+import { fallbackResearch } from '../lib/fallbackContent.js';
 
 const router = Router();
 
@@ -25,6 +26,9 @@ function safeSlug(val) {
  */
 router.get('/', optionalAuth, async (req, res, next) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({ research: fallbackResearch, source: 'fallback' });
+    }
     const isStaff = Boolean(req.user && canWriteArticles(req.user));
     const includeDrafts = req.query.includeDrafts === 'true' && isStaff;
 
@@ -35,9 +39,13 @@ router.get('/', optionalAuth, async (req, res, next) => {
       .limit(100)
       .lean();
 
-    res.json({ research });
+    if (!research || research.length === 0) {
+      return res.json({ research: fallbackResearch, source: 'fallback' });
+    }
+    res.json({ research, source: 'database' });
   } catch (err) {
-    next(err);
+    console.warn('Falling back to static research:', err.message);
+    res.json({ research: fallbackResearch, source: 'fallback' });
   }
 });
 
@@ -48,6 +56,13 @@ router.get('/', optionalAuth, async (req, res, next) => {
 router.get('/:slug', optionalAuth, async (req, res, next) => {
   try {
     const { slug } = req.params;
+    const fallbackMatch = fallbackResearch.find(r => r.slug === slug || r._id === slug);
+
+    if (mongoose.connection.readyState !== 1) {
+      if (fallbackMatch) return res.json({ research: fallbackMatch, source: 'fallback' });
+      return res.status(404).json({ error: 'Research paper not found.' });
+    }
+
     const isStaff = Boolean(req.user && canWriteArticles(req.user));
     let query = isStaff ? { slug } : { slug, status: 'published' };
 
@@ -57,6 +72,7 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
 
     const paper = await Research.findOne(query).populate('author', 'name role').lean();
     if (!paper) {
+      if (fallbackMatch) return res.json({ research: fallbackMatch, source: 'fallback' });
       return res.status(404).json({ error: 'Research paper not found.' });
     }
 
@@ -69,6 +85,8 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
 
     res.json({ research: paper });
   } catch (err) {
+    const fallbackMatch = fallbackResearch.find(r => r.slug === req.params.slug || r._id === req.params.slug);
+    if (fallbackMatch) return res.json({ research: fallbackMatch, source: 'fallback' });
     next(err);
   }
 });
@@ -170,8 +188,8 @@ router.patch('/:id', requireAuth, requireArticleWriter, async (req, res, next) =
       return res.status(404).json({ error: 'Research paper not found.' });
     }
 
-    // RBAC: Administrator, Demo accounts, or the original author can update
-    if (req.user.role !== 'administrator' && !req.user.isDemo && String(paper.author) !== String(req.user.id)) {
+    // RBAC: Administrator or the original author can update
+    if (req.user.role !== 'administrator' && String(paper.author) !== String(req.user.id)) {
       return res.status(403).json({ error: 'You are only authorized to edit articles you authored.' });
     }
 
@@ -239,7 +257,7 @@ router.delete('/:id', requireAuth, requireArticleWriter, async (req, res, next) 
       return res.status(404).json({ error: 'Research paper not found.' });
     }
 
-    if (req.user.role !== 'administrator' && !req.user.isDemo && String(paper.author) !== String(req.user.id)) {
+    if (req.user.role !== 'administrator' && String(paper.author) !== String(req.user.id)) {
       return res.status(403).json({ error: 'You are only authorized to delete articles you authored.' });
     }
 

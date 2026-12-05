@@ -17,6 +17,7 @@ import {
 import { useWishlistCart } from '../../context/WishlistCartContext.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
+import { apiRequest } from '../../api/client.js';
 
 export default function WishlistCartDrawer({ onOpenPlatform, onOpenContact }) {
   const {
@@ -105,23 +106,53 @@ export default function WishlistCartDrawer({ onOpenPlatform, onOpenContact }) {
   const discountAmount = Math.round((cartTotal * discountPercent) / 100);
   const finalTotal = Math.max(0, cartTotal - discountAmount);
 
-  const handleCheckout = () => {
-    setIsCheckingOut(true);
-    setTimeout(() => {
-      setIsCheckingOut(false);
-      showToast('Enrollment order verified! Generating syllabus & lab access tokens...', 'success');
-      clearCart();
+  const handleCheckout = async () => {
+    if (!user) {
+      showToast('Please sign in to complete your purchase.', 'error');
       handleClose();
+      window.location.hash = '#platform';
+      return;
+    }
 
-      // If user is logged in, offer to take them straight to the learning platform
-      if (onOpenPlatform) {
-        setTimeout(() => {
-          onOpenPlatform();
-        }, 600);
+    setIsCheckingOut(true);
+    
+    try {
+      // Convert cart items to order format
+      const orderItems = cart.map(item => ({
+        type: 'course',
+        itemId: item.id || item.slug, // Will be validated on server
+        title: item.title,
+        price: item.price,
+        slug: item.slug
+      }));
+
+      const response = await apiRequest('/orders', {
+        method: 'POST',
+        body: JSON.stringify({ items: orderItems })
+      });
+
+      if (response.order && response.order.status === 'completed') {
+        showToast('Enrollment order verified! Generating syllabus & lab access tokens...', 'success');
+        clearCart();
+        handleClose();
+
+        // Take user to the learning platform
+        if (onOpenPlatform) {
+          setTimeout(() => {
+            onOpenPlatform();
+          }, 600);
+        } else {
+          window.location.hash = '#platform';
+        }
       } else {
-        window.location.hash = '#platform';
+        throw new Error('Order processing failed');
       }
-    }, 1200);
+    } catch (error) {
+      console.error('Checkout error:', error);
+      showToast(error.message || 'Failed to complete checkout. Please try again.', 'error');
+    } finally {
+      setIsCheckingOut(false);
+    }
   };
 
   if (!isOpen) return null;

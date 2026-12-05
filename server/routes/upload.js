@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -13,6 +13,57 @@ const uploadsDir = path.resolve(__dirname, '../uploads');
 fs.mkdir(uploadsDir, { recursive: true }).catch(err => {
   console.error('[UPLOAD] Failed to ensure uploads directory:', err.message);
 });
+
+// Security: Restrict uploads to specific trusted domains
+const ALLOWED_DOMAINS = new Set([
+  'drive.google.com',
+  'lh3.googleusercontent.com',
+  'images.unsplash.com',
+  'cdn.pixabay.com',
+  'images.pexels.com'
+]);
+
+// Security: Block private/internal IP ranges
+function isPrivateIP(hostname) {
+  const privatePatterns = [
+    /^127\./,
+    /^10\./,
+    /^172\.(1[6-9]|2[0-9]|3[0-1])\./,
+    /^192\.168\./,
+    /^localhost$/,
+    /^::1$/,
+    /^fc00:/,
+    /^fe80:/
+  ];
+  return privatePatterns.some(pattern => pattern.test(hostname));
+}
+
+// Security: Validate URL is safe to fetch
+function validateUrl(url) {
+  try {
+    const parsed = new URL(url);
+    
+    // Only allow HTTPS
+    if (parsed.protocol !== 'https:') {
+      return { valid: false, error: 'Only HTTPS URLs are allowed' };
+    }
+    
+    // Check against allowed domains
+    const hostname = parsed.hostname.toLowerCase();
+    if (!ALLOWED_DOMAINS.has(hostname) && !hostname.endsWith('.googleusercontent.com')) {
+      return { valid: false, error: 'Domain not in allowed list' };
+    }
+    
+    // Block private IPs
+    if (isPrivateIP(hostname)) {
+      return { valid: false, error: 'Private IP addresses are not allowed' };
+    }
+    
+    return { valid: true };
+  } catch (e) {
+    return { valid: false, error: 'Invalid URL format' };
+  }
+}
 
 /**
  * Extract Google Drive file ID from various link formats
@@ -47,8 +98,9 @@ function getGoogleDriveDirectUrl(fileId) {
  * POST /api/upload
  * Accepts base64 webp payload or remote image URL (including Google Drive)
  * Stores as compressed .webp file and returns accessible URL.
+ * Restricted to administrators and instructors to prevent SSRF abuse.
  */
-router.post('/', requireAuth, async (req, res, next) => {
+router.post('/', requireAuth, requireRole('administrator', 'instructor'), async (req, res, next) => {
   try {
     const { image, url, name = 'asset' } = req.body || {};
 
@@ -60,9 +112,16 @@ router.post('/', requireAuth, async (req, res, next) => {
         // Fetch from Google Drive thumbnail API
         const directUrl = getGoogleDriveDirectUrl(gDriveId);
         try {
-          const fetchRes = await fetch(directUrl);
+          const fetchRes = await fetch(directUrl, {
+            redirect: 'follow',
+            signal: AbortSignal.timeout(10000) // 10 second timeout
+          });
           if (fetchRes.ok) {
             const buffer = Buffer.from(await fetchRes.arrayBuffer());
+            // Validate file size
+            if (buffer.length > 15 * 1024 * 1024) {
+              return res.status(400).json({ error: 'Image size exceeds 15MB limit.' });
+            }
             const fileName = `gdrive_${gDriveId}_${Date.now()}.webp`;
             const filePath = path.join(uploadsDir, fileName);
             await fs.writeFile(filePath, buffer);
@@ -85,11 +144,23 @@ router.post('/', requireAuth, async (req, res, next) => {
         });
       }
 
-      // Standard public URL: fetch and store locally
+      // Standard public URL: validate and fetch
+      const validation = validateUrl(url);
+      if (!validation.valid) {
+        return res.status(400).json({ error: validation.error });
+      }
+
       try {
-        const fetchRes = await fetch(url);
+        const fetchRes = await fetch(url, {
+          redirect: 'follow',
+          signal: AbortSignal.timeout(10000) // 10 second timeout
+        });
         if (fetchRes.ok) {
           const buffer = Buffer.from(await fetchRes.arrayBuffer());
+          // Validate file size
+          if (buffer.length > 15 * 1024 * 1024) {
+            return res.status(400).json({ error: 'Image size exceeds 15MB limit.' });
+          }
           const fileName = `ext_${crypto.randomBytes(6).toString('hex')}_${Date.now()}.webp`;
           const filePath = path.join(uploadsDir, fileName);
           await fs.writeFile(filePath, buffer);
@@ -101,8 +172,7 @@ router.post('/', requireAuth, async (req, res, next) => {
           });
         }
       } catch {
-        // Fallback to storing original URL
-        return res.status(200).json({ url, format: 'url' });
+        return res.status(400).json({ error: 'Failed to fetch external URL.' });
       }
     }
 

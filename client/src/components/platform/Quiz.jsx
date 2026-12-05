@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CheckCircle2, RefreshCw, Info } from 'lucide-react';
 import { postJson } from '../../api/client.js';
 
 export default function Quiz({ lesson, courseId, onQuizCompleted }) {
@@ -52,8 +53,9 @@ export default function Quiz({ lesson, courseId, onQuizCompleted }) {
             </label>
           ))}
           {result?.explanations && result.explanations[i]?.explanation && (
-            <small style={{ display: 'block', marginTop: '6px', color: '#94a3b8' }}>
-              💡 {result.explanations[i].explanation}
+            <small style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', marginTop: '6px', color: '#94a3b8' }}>
+              <Info size={13} style={{ flexShrink: 0, marginTop: '2px', color: '#38bdf8' }} />
+              <span>{result.explanations[i].explanation}</span>
             </small>
           )}
         </fieldset>
@@ -64,9 +66,20 @@ export default function Quiz({ lesson, courseId, onQuizCompleted }) {
       </button>
 
       {result && (
-        <b style={{ marginLeft: '12px' }}>
-          {result.passed ? '✅ Passed' : '🔄 Keep Practising'} · {result.score}/{result.total} ({result.percentage}%)
-        </b>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: '12px', fontWeight: 600 }}>
+          {result.passed ? (
+            <>
+              <CheckCircle2 size={15} style={{ color: '#10b981' }} />
+              <span style={{ color: '#10b981' }}>Passed</span>
+            </>
+          ) : (
+            <>
+              <RefreshCw size={14} style={{ color: '#f59e0b' }} />
+              <span style={{ color: '#f59e0b' }}>Keep Practising</span>
+            </>
+          )}
+          <span>· {result.score}/{result.total} ({result.percentage}%)</span>
+        </span>
       )}
     </div>
   );

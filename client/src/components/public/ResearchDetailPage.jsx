@@ -96,18 +96,13 @@ export default function ResearchDetailPage({
             bannerImage: data.research.bannerImage || localPaper?.bannerImage || ''
           };
           setArticle(merged);
-        } else if (localPaper) {
-          setArticle(localPaper);
         } else {
           setError('Research publication not found in database.');
         }
       })
       .catch((err) => {
-        if (localPaper) {
-          setArticle(localPaper);
-        } else {
-          setError(err.message || 'Unable to connect to research database.');
-        }
+        // Do not fall back to static content - treat API errors as authoritative
+        setError(err.message || 'Unable to connect to research database.');
       })
       .finally(() => {
         setLoading(false);

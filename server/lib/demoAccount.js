@@ -1,5 +1,8 @@
 // Demo Virtual Account Handler
 // Credentials and identities are verified directly from process.env and NOT stored in MongoDB.
+// Demo accounts are DISABLED in production for security.
+
+const isDevelopment = process.env.NODE_ENV !== 'production';
 
 export const DEMO_ADMIN_ID = '000000000000000000000001';
 export const DEMO_INSTRUCTOR_ID = '000000000000000000000002';
@@ -9,6 +12,10 @@ export const DEMO_STUDENT_ID = '000000000000000000000003';
 export const DEMO_USER_ID = DEMO_ADMIN_ID;
 
 export function getAllDemoUsers() {
+  if (!isDevelopment) {
+    return [];
+  }
+  
   return [
     {
       _id: DEMO_ADMIN_ID,
@@ -54,7 +61,7 @@ export function getDemoUser(idOrRole) {
 }
 
 export function findDemoUserByCredentials(email, password) {
-  if (!email || !password) return null;
+  if (!isDevelopment || !email || !password) return null;
   const cleanEmail = String(email).trim().toLowerCase();
   const inputPassword = String(password);
 

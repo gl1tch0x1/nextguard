@@ -25,12 +25,13 @@ import publicContentRouter from './routes/publicContent.js';
 import instructorRouter from './routes/instructor.js';
 import researchRouter from './routes/research.js';
 import uploadRouter from './routes/upload.js';
+import ordersRouter from './routes/orders.js';
 import compression from 'compression';
 import { notFound, errorHandler } from './middleware/notFound.js';
 import { verifyCsrfHeader } from './middleware/auth.js';
 
 const app = express();
-const port = Number(process.env.PORT) || 5000;
+const port = Number(process.env.PORT) || 5001;
 const origins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',').map(s => s.trim()).filter(Boolean);
 if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) throw new Error('Set JWT_SECRET to a random secret of at least 32 characters before production start.');
 app.use(compression());
@@ -67,10 +68,13 @@ app.use('/api/admin', adminRouter);
 app.use('/api/instructor', instructorRouter);
 app.use('/api/research', researchRouter);
 app.use('/api/upload', uploadRouter);
+app.use('/api/orders', ordersRouter);
 app.use('/api', publicContentRouter);
 app.use(notFound);
 app.use(errorHandler);
 
+mongoose.set('bufferCommands', false);
+mongoose.set('bufferTimeoutMS', 1000);
 mongoose.connection.on('error', err => console.error(JSON.stringify({ level: 'error', event: 'mongo_error', message: err.message })));
 if (process.env.MONGODB_URI) { mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 }).then(() => console.log(JSON.stringify({ level: 'info', event: 'mongo_connected' }))).catch(err => console.error(JSON.stringify({ level: 'error', event: 'mongo_connect_failed', message: err.message }))); }
 else console.warn(JSON.stringify({ level: 'warn', event: 'mongo_not_configured' }));

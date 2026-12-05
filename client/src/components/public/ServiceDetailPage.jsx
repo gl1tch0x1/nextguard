@@ -82,7 +82,7 @@ export default function ServiceDetailPage({
       .then((data) => {
         const localSpec = SERVICE_DETAILS[serviceSlug] || {};
         const apiData = data?.service || {};
-        if (apiData.title || localSpec.title) {
+        if (apiData.title) {
           setService({
             ...localSpec,
             ...apiData,
@@ -104,12 +104,8 @@ export default function ServiceDetailPage({
         }
       })
       .catch((err) => {
-        const localSpec = SERVICE_DETAILS[serviceSlug];
-        if (localSpec) {
-          setService(localSpec);
-        } else {
-          setError(err.message || 'Unable to connect to service database.');
-        }
+        // Do not fall back to static content - treat API errors as authoritative
+        setError(err.message || 'Unable to connect to service database.');
       })
       .finally(() => {
         setLoading(false);
