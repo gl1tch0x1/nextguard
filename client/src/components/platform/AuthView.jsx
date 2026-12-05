@@ -22,6 +22,8 @@ import { useToast } from '../../context/ToastContext.jsx';
 export default function AuthView({ onSuccess }) {
   const { login, register, forgotPassword, resetPassword } = useAuth();
   const { showToast } = useToast();
+  // Demo shortcuts are only rendered when the build explicitly enables them.
+  const demoAccountsEnabled = import.meta.env.VITE_ENABLE_DEMO_ACCOUNTS === 'true';
 
   // Mode: 'login' | 'register' | 'forgot'
   const [mode, setMode] = useState('login');
@@ -132,7 +134,7 @@ export default function AuthView({ onSuccess }) {
         setServerRecoveryCode(res.recoveryCode);
         setRecoveryCode(res.recoveryCode);
       }
-      setNotice(res.message || 'A 6-digit recovery code has been generated for your account.');
+      setNotice(res.message || 'A recovery code has been generated for your account.');
       showToast('Recovery verification code generated.', 'success');
     } catch (err) {
       const msg = err.message || 'Failed to dispatch recovery code.';
@@ -149,7 +151,7 @@ export default function AuthView({ onSuccess }) {
     setError('');
 
     if (!recoveryCode) {
-      setError('Please enter the 6-digit verification code.');
+      setError('Please enter the recovery code.');
       return;
     }
 
@@ -213,7 +215,7 @@ export default function AuthView({ onSuccess }) {
             {mode === 'forgot' &&
               (!codeSent
                 ? 'Enter your registered email address to receive a recovery code.'
-                : 'Enter your 6-digit recovery code and assign a new password.')}
+                : 'Enter your recovery code and assign a new password.')}
           </p>
         </div>
 
@@ -264,6 +266,7 @@ export default function AuthView({ onSuccess }) {
         {mode === 'login' && (
           <form onSubmit={handleLoginSubmit} className="auth-form" noValidate>
             {/* Quick Demo Access banner for instant overview of all portals */}
+            {demoAccountsEnabled && (
             <div style={{
               padding: '12px 14px',
               background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.08) 0%, rgba(14, 165, 233, 0.03) 100%)',
@@ -352,6 +355,7 @@ export default function AuthView({ onSuccess }) {
                 </button>
               </div>
             </div>
+            )}
 
             <div className="auth-input-group">
               <label className="auth-label" htmlFor="signin-email">
@@ -639,7 +643,7 @@ export default function AuthView({ onSuccess }) {
               <form onSubmit={handleResetPasswordSubmit} className="auth-form" noValidate>
                 <div className="auth-input-group">
                   <label className="auth-label" htmlFor="recovery-code">
-                    6-digit verification code
+                    10-character recovery code
                   </label>
                   <div className="auth-input-wrapper">
                     <KeyRound size={16} className="auth-input-icon" />
@@ -649,8 +653,8 @@ export default function AuthView({ onSuccess }) {
                       className="auth-input"
                       value={recoveryCode}
                       onChange={(e) => setRecoveryCode(e.target.value)}
-                      placeholder="e.g. 482910"
-                      maxLength={10}
+                      placeholder="e.g. K7M2P9QX4T"
+                      maxLength={32}
                       style={{ letterSpacing: '0.12em', fontWeight: 650 }}
                       required
                     />

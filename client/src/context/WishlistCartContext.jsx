@@ -92,7 +92,10 @@ export function WishlistCartProvider({ children }) {
 
   const addToCart = (item) => {
     if (!item) return;
-    const identifier = item.slug || item.id || item._id;
+    // Prefer the database _id so checkout can validate the course reliably.
+    // Slug remains a fallback for static/fallback catalogue entries.
+    const courseId = item._id || item.courseId || null;
+    const identifier = item.slug || item.id || courseId;
     if (isInCart(identifier)) {
       showToast(`"${item.title}" is already in your cart.`, 'info');
       setIsCartOpen(true);
@@ -100,7 +103,8 @@ export function WishlistCartProvider({ children }) {
     }
 
     const newItem = {
-      id: identifier,
+      id: courseId || identifier,
+      courseId,
       slug: item.slug || identifier,
       title: item.title,
       category: item.category || 'ACADEMY',

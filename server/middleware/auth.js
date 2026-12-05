@@ -21,8 +21,15 @@ export function sessionCookieOptions() {
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'strict',
     path: '/',
-    maxAge: 8 * 60 * 60 * 1000
+    maxAge: sessionMaxAgeMs()
   };
+}
+
+function sessionMaxAgeMs() {
+  const match = /^(\d+)\s*([smhd])$/i.exec(String(process.env.SESSION_TTL || '8h').trim());
+  if (!match) return 8 * 60 * 60 * 1000;
+  const factor = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[match[2].toLowerCase()];
+  return Math.max(60_000, Number(match[1]) * factor);
 }
 
 export async function requireAuth(req, res, next) {
@@ -63,8 +70,8 @@ export async function optionalAuth(req, _res, next) {
       return next();
     }
 
-    const user = await User.findById(payload.sub).select('_id name email role isVerifiedWriter active');
-    if (user && user.active) {
+    const user = await User.findById(payload.sub).select('_id name email role isVerifiedWriter active sessionVersion');
+    if (user && user.active && payload.sessionVersion === (user.sessionVersion || 0)) {
       req.user = user;
     }
     next();
@@ -103,30 +110,29 @@ export function requireArticleWriter(req, res, next) {
 
 export function verifyCsrfHeader(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-  
-  const origin = req.headers.origin;
+
+  const normalizeOrigin = (value) => String(value || '').trim().replace(/\/+$/, '');
+  const origin = normalizeOrigin(req.headers.origin);
   const clientOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
     .split(',')
-    .map(s => s.trim())
+    .map(normalizeOrigin)
     .filter(Boolean);
-  
+
   const isProduction = process.env.NODE_ENV === 'production';
-  
+
   // In production, require Origin header
   if (isProduction && !origin) {
     return res.status(403).json({ error: 'Origin header required in production.' });
   }
-  
+
   // In development, allow requests without Origin (e.g., from curl, Postman)
   if (!origin && !isProduction) return next();
-  
+
   // Validate Origin against allowed origins
   const isAllowed = clientOrigins.includes(origin);
-  if (!isAllowed) {
-    // In production, also disallow localhost
-    if (isProduction || (!origin.startsWith('http://localhost:') && !origin.startsWith('http://127.0.0.1:'))) {
-      return res.status(403).json({ error: 'Cross-site request blocked: Origin not allowed.' });
-    }
+  const isLocalDevOrigin = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  if (!isAllowed && (isProduction || !isLocalDevOrigin)) {
+    return res.status(403).json({ error: 'Cross-site request blocked: Origin not allowed.' });
   }
   
   // Optional: Check X-Requested-With header for additional CSRF protection

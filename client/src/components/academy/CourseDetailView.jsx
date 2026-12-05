@@ -1,16 +1,20 @@
 import React from 'react';
-import { CheckCircle2, ArrowLeft } from 'lucide-react';
+import { CheckCircle2, ArrowLeft, Award } from 'lucide-react';
 import Quiz from './Quiz.jsx';
 
 export default function CourseDetailView({
   course,
+  enrollment,
   onBack,
   onCompleteLesson,
-  onQuizCompleted
+  onQuizCompleted,
+  onCertificate
 }) {
   if (!course) return null;
 
   const lessons = course.lessons || [];
+  const completedCount = enrollment?.completedLessons?.length || 0;
+  const isComplete = lessons.length > 0 && completedCount >= lessons.length;
 
   return (
     <>
@@ -19,6 +23,15 @@ export default function CourseDetailView({
       </button>
 
       <p className="platform-muted">{course.summary}</p>
+
+      {isComplete && onCertificate && (
+        <div className="platform-empty" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+          <span>Track complete — your verifiable certificate is ready.</span>
+          <button onClick={() => onCertificate(course)}>
+            <Award size={15} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} /> Print certificate
+          </button>
+        </div>
+      )}
 
       {lessons.length === 0 && (
         <div className="platform-empty">

@@ -79,12 +79,32 @@ PORT=5001
 NODE_ENV=development
 CLIENT_ORIGIN=http://localhost:5173
 MONGODB_URI=mongodb://127.0.0.1:27017/nexguard
-JWT_SECRET=your-secure-random-secret-at-least-32-chars-long
+JWT_SECRET=replace-with-a-random-secret-at-least-32-chars-long
 SESSION_TTL=8h
 AI_DAILY_REQUEST_LIMIT=30
 MAX_CHAT_MESSAGES=8
 TRUST_PROXY=0
+
+# Local-only feature flags. Set both to false in production.
+ENABLE_DEMO_ACCOUNTS=true
+ENABLE_DEMO_CHECKOUT=true
+PASSWORD_RESET_TTL_MINUTES=15
+
+# Payments (blank disables Stripe; demo checkout is used only when enabled)
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+PROMO_CODES=OFFENSIVE20:20,NEXGUARD20:20,HACKER20:20,CYBER50:50
+
+# Transactional email (blank uses development recovery codes)
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM=security@nexguard.io
 ```
+
+> **Demo access:** Demo portals are enabled by default in development and disabled in production unless `ENABLE_DEMO_ACCOUNTS=true`. The demo credentials live in `server/.env`; never ship the development file or default passwords to a public deployment.
 
 > **Note on Ports:** Local development runs the Express API on port `5001` and Vite frontend on port `5173`. Vite automatically proxies `/api` requests to `http://localhost:5001`.
 
@@ -154,7 +174,7 @@ npm test
 | Role | Access Permissions & Workflows |
 | :--- | :--- |
 | **Anonymous / Public** | View marketing pages, services overview, published research, course catalog previews; submit consultation inquiries; chat with educational AI assistant. |
-| **Student** | Self-register; enroll in courses; track lesson completion; take quizzes with explanations; launch static hands-on security exercises and take notes. |
+| **Student** | Self-register; purchase and enroll in courses; track lesson completion; take quizzes with explanations; print verifiable completion certificates; launch static hands-on security exercises and take notes. |
 | **Instructor** | Author and update lesson content, outlines, and quizzes for courses specifically assigned to them by administrators. |
 | **Administrator** | Full command center; view system telemetry; assign instructors; create and publish courses; manage services and research articles; update inquiry statuses; manage user roles. |
 
@@ -171,6 +191,9 @@ npm test
 - `POST /api/auth/login` — Sign in and receive `nexguard_session` cookie
 - `POST /api/auth/logout` — Clear session cookie
 - `GET /api/auth/me` — Return current session identity and role
+- `POST /api/auth/forgot-password` — Generate a single-use recovery code (emailed when SMTP is configured)
+- `POST /api/auth/reset-password` — Reset a password with an email + recovery code; invalidates all sessions
+- `POST /api/auth/change-password` — Change a password for the signed-in user; invalidates all sessions
 
 ### Public Catalog & Inquiries
 - `GET /api/courses` — Public course list (database records with fallback sample fallback)
@@ -181,8 +204,10 @@ npm test
 
 ### LMS (Student Learning)
 - `GET /api/lms/my-courses` — Retrieve enrolled courses and completion percentage
-- `POST /api/lms/enroll/:courseId` — Enroll in a published course
+- `POST /api/lms/enroll/:courseId` — Enroll in a published course (requires a completed purchase or staff role)
 - `GET /api/lms/courses/:courseId` — Course detail with lesson outlines
+- `GET /api/lms/courses/:courseId/certificate` — Issue/return a verifiable completion certificate
+- `GET /api/certificates/:certificateId` — Public certificate verification
 - `POST /api/lms/courses/:courseId/lessons/:lessonId/complete` — Mark lesson finished
 - `POST /api/lms/courses/:courseId/lessons/:lessonId/quiz` — Submit quiz answers and receive score
 
@@ -219,14 +244,21 @@ npm test
 ## Production Deployment (Docker Compose)
 
 1. Set up a reverse proxy with a valid TLS certificate pointing to your server.
-2. Configure production variables in `server/.env` including your MongoDB Atlas connection URI and public `CLIENT_ORIGIN`:
+2. Provide the required production values as environment variables. `deploy/docker-compose.yml` deliberately overrides the development `.env` with `NODE_ENV=production`, disables demo accounts/checkout, and requires a real database URI and JWT secret:
    ```bash
-   CLIENT_ORIGIN=https://security.example.com
-   NODE_ENV=production
+   export CLIENT_ORIGIN=https://security.example.com
+   export MONGODB_URI='mongodb+srv://USER:PASS@cluster.mongodb.net/nexguard'
+   export JWT_SECRET="$(openssl rand -hex 32)"
+   # Optional:
+   export STRIPE_SECRET_KEY=sk_live_...
+   export STRIPE_WEBHOOK_SECRET=whsec_...
    ```
 3. Run the Compose cluster from `deploy/`:
    ```bash
    cd deploy
-   CLIENT_ORIGIN=https://security.example.com docker compose up -d --build
+   docker compose up -d --build
    ```
 4. Verify deployment health at `https://security.example.com/api/health`.
+5. If Stripe is enabled, point the Stripe webhook at `https://security.example.com/api/payments/stripe/webhook` and subscribe to `checkout.session.completed`.
+
+> Never deploy with `ENABLE_DEMO_ACCOUNTS=true`, `ENABLE_DEMO_CHECKOUT=true`, a development `JWT_SECRET`, or the sample demo passwords. The API refuses to start in production without a JWT secret of at least 32 characters.

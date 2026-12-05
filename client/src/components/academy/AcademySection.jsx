@@ -256,7 +256,8 @@ export default function AcademySection({
                       onClick={(e) => {
                         e.stopPropagation();
                         addToCart({
-                          id: c.slug || c._id,
+                          id: c._id || c.slug,
+                          _id: c._id,
                           slug: c.slug,
                           title: c.title,
                           level: c.level,

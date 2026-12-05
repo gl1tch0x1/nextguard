@@ -20,5 +20,16 @@ export default defineConfig({
       }
     }
   },
-  build: { sourcemap: false, target: 'es2022' }
+  build: {
+    sourcemap: false,
+    target: 'es2022',
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom'],
+          'icon-vendor': ['lucide-react']
+        }
+      }
+    }
+  }
 });

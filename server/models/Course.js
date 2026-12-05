@@ -38,7 +38,7 @@ const courseSchema = new mongoose.Schema({
   lessons: [lessonSchema],
   published: { type: Boolean, default: true },
   instructor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
-}, { timestamps: true, versionKey: false, strict: false });
+}, { timestamps: true, versionKey: false });
 
 courseSchema.index({ published: 1, title: 1 });
 courseSchema.index({ instructor: 1 });

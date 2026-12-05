@@ -5,7 +5,14 @@ services:
     env_file: ../server/.env
     environment:
       PORT: 5001
+      NODE_ENV: production
+      ENABLE_DEMO_ACCOUNTS: "false"
+      ENABLE_DEMO_CHECKOUT: "false"
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:?Set CLIENT_ORIGIN to the public HTTPS origin}
+      MONGODB_URI: ${MONGODB_URI:?Set MONGODB_URI to your MongoDB/Atlas connection string}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to a random secret of at least 32 characters}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       TRUST_PROXY: "1"
     expose: ["5001"]
     volumes:
@@ -17,10 +24,14 @@ services:
   web:
     build:
       context: ../client
-      args: { VITE_API_URL: /api }
+      args:
+        VITE_API_URL: /api
+        VITE_ENABLE_DEMO_ACCOUNTS: "false"
     restart: unless-stopped
     ports: ["127.0.0.1:8080:8080"]
-    depends_on: [api]
+    depends_on:
+      api:
+        condition: service_healthy
     networks: [appnet]
     logging:
       driver: json-file

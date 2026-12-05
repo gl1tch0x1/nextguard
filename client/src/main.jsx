@@ -115,6 +115,7 @@ function App() {
         setActiveResearchSlug(null);
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       } else {
+        setPlatformOpen(false);
         setActiveServiceSlug(null);
         setActiveResearchSlug(null);
         setActiveCourseSlug(null);

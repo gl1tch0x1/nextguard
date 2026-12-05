@@ -39,7 +39,12 @@ router.post('/', async (req, res) => {
         issuer: 'nexguard-api',
         audience: 'nexguard-web'
       });
-      user = await User.findById(p.sub).select('_id aiUsage');
+      user = await User.findById(p.sub).select('_id aiUsage active sessionVersion');
+      // Deactivated accounts and invalidated sessions must not consume quota
+      // or use the assistant.
+      if (user && (!user.active || p.sessionVersion !== (user.sessionVersion || 0))) {
+        user = null;
+      }
     }
   } catch {
     /* Anonymous usage is limited by route/IP rate limits. */

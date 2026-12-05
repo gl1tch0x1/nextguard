@@ -50,8 +50,8 @@ export function AuthProvider({ children }) {
     return await postJson('/auth/forgot-password', { email });
   }, []);
 
-  const resetPassword = useCallback(async (email, code, newPassword) => {
-    return await postJson('/auth/reset-password', { email, code, newPassword });
+  const resetPassword = useCallback(async (email, token, newPassword) => {
+    return await postJson('/auth/reset-password', { email, token, newPassword });
   }, []);
 
   const value = React.useMemo(() => ({

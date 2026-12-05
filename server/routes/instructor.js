@@ -46,13 +46,17 @@ router.patch('/courses/:id/lessons', async (req, res, next) => {
         content: String(l.content || '').trim().slice(0, 20000),
         order: Number.isFinite(Number(l.order)) ? Number(l.order) : i,
         durationMinutes: Math.max(1, Math.min(600, Number(l.durationMinutes) || 10)),
-        quiz: Array.isArray(l.quiz) ? l.quiz.slice(0, 20).map(q => ({
-          _id: q._id || new mongoose.Types.ObjectId(),
-          question: String(q.question || '').slice(0, 500),
-          options: Array.isArray(q.options) ? q.options.slice(0, 8).map(x => String(x).slice(0, 240)) : [],
-          correctIndex: Number(q.correctIndex) || 0,
-          explanation: String(q.explanation || '').slice(0, 1000)
-        })) : []
+        quiz: Array.isArray(l.quiz) ? l.quiz.slice(0, 20).map(q => {
+          const options = Array.isArray(q.options) ? q.options.slice(0, 8).map(x => String(x).slice(0, 240)) : [];
+          const rawIndex = Number(q.correctIndex) || 0;
+          return {
+            _id: mongoose.isValidObjectId(q._id) ? q._id : new mongoose.Types.ObjectId(),
+            question: String(q.question || '').slice(0, 500),
+            options,
+            correctIndex: Math.max(0, Math.min(Math.max(0, options.length - 1), rawIndex)),
+            explanation: String(q.explanation || '').slice(0, 1000)
+          };
+        }) : []
       };
     });
     

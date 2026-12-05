@@ -203,7 +203,8 @@ export default function CourseDetailPage({
 
   const trackPrice = track.price || 199;
   const trackCartItem = {
-    id: track.slug,
+    id: track._id || track.slug,
+    _id: track._id,
     slug: track.slug,
     title: track.title,
     level: track.level,

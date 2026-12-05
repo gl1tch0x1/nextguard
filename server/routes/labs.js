@@ -37,22 +37,34 @@ router.get('/', async (req, res, next) => {
 
 router.post('/:slug/start', async (req, res, next) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({ error: 'Lab sessions are temporarily unavailable.' });
+    }
     const lab = await Lab.findOne({ slug: req.params.slug, published: true }).lean();
     if (!lab) return res.status(404).json({ error: 'Lab not found.' });
 
-    const session = await LabSession.create({
-      user: req.user.id,
-      labSlug: lab.slug
-    });
+    // Reuse the existing session instead of creating unbounded duplicates.
+    const session = await LabSession.findOneAndUpdate(
+      { user: req.user.id, labSlug: lab.slug },
+      { $setOnInsert: { user: req.user.id, labSlug: lab.slug, startedAt: new Date() } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
 
     res.status(201).json({ session, lab });
   } catch (e) {
+    if (e.code === 11000) {
+      const existing = await LabSession.findOne({ user: req.user.id, labSlug: req.params.slug });
+      if (existing) return res.json({ session: existing });
+    }
     next(e);
   }
 });
 
 router.patch('/:sessionId', async (req, res, next) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({ error: 'Lab sessions are temporarily unavailable.' });
+    }
     const { sessionId } = req.params;
     if (!mongoose.isValidObjectId(sessionId)) return res.status(400).json({ error: 'Invalid lab session.' });
 

@@ -10,14 +10,81 @@ import Service from '../models/Service.js';
 import User from '../models/User.js';
 import Order from '../models/Order.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { completeOrder, revokeOrderEnrollments } from '../lib/payments.js';
 import { getDemoUser, isDemoUserId, getAllDemoUsers } from '../lib/demoAccount.js';
 import { fallbackServices, fallbackResearch, fallbackCourses, fallbackLabs, fallbackInquiries, fallbackOrders } from '../lib/fallbackContent.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('administrator'));
 
+// State-changing operations require the database. Return 503 when unavailable.
+router.use((req, res, next) => {
+  if (['POST', 'PATCH', 'DELETE'].includes(req.method) && mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ error: 'Admin operations are temporarily unavailable while the database is offline.' });
+  }
+  next();
+});
+
 const safeSlug = s => String(s || '').toLowerCase().trim().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 100);
 const cleanText = (v, max = 1500) => typeof v === 'string' ? v.trim().slice(0, max) : '';
+const cleanStringList = (value, max = 20, length = 200) =>
+  Array.isArray(value)
+    ? value.filter((v) => typeof v === 'string').slice(0, max).map((v) => cleanText(v, length)).filter(Boolean)
+    : [];
+
+function sanitizeLesson(lesson, index) {
+  if (!lesson || typeof lesson !== 'object') return null;
+  const title = cleanText(lesson.title, 180);
+  if (!title) return null;
+  return {
+    title,
+    summary: cleanText(lesson.summary, 600),
+    content: cleanText(lesson.content, 20000),
+    order: Number.isFinite(Number(lesson.order)) ? Number(lesson.order) : index,
+    durationMinutes: Math.max(1, Math.min(600, Number(lesson.durationMinutes) || 10)),
+    quiz: Array.isArray(lesson.quiz)
+      ? lesson.quiz.slice(0, 25).map((q) => ({
+          question: cleanText(q?.question, 500),
+          options: cleanStringList(q?.options, 10, 240),
+          correctIndex: Math.max(0, Math.min(9, Number(q?.correctIndex) || 0)),
+          explanation: cleanText(q?.explanation, 1000)
+        })).filter((q) => q.question && q.options.length >= 2)
+      : []
+  };
+}
+
+function sanitizeLessons(lessons) {
+  if (!Array.isArray(lessons)) return undefined;
+  return lessons.slice(0, 100).map(sanitizeLesson).filter(Boolean);
+}
+
+/**
+ * Whitelist course fields so a request body cannot inject arbitrary keys into
+ * the document (mass assignment) and so nested lessons/labs stay bounded.
+ */
+function sanitizeCourseBody(b) {
+  const update = {};
+  for (const k of ['title', 'category', 'duration', 'summary', 'description', 'badge', 'thumbnail', 'bannerImage']) {
+    if (typeof b[k] === 'string') {
+      const max = k === 'summary' ? 500 : k === 'description' ? 5000 : (k === 'thumbnail' || k === 'bannerImage') ? 2000 : 180;
+      update[k] = cleanText(b[k], max);
+    }
+  }
+  if (typeof b.slug === 'string') update.slug = safeSlug(b.slug);
+  if (['Beginner', 'Intermediate', 'Advanced'].includes(b.level)) update.level = b.level;
+  if (typeof b.published === 'boolean') update.published = b.published;
+  if (b.price !== undefined) update.price = Math.max(0, Math.min(100000, Number(b.price) || 0));
+  for (const key of ['competencies', 'tools', 'prerequisites', 'targetAudience']) {
+    if (Array.isArray(b[key])) update[key] = cleanStringList(b[key], 30, 200);
+  }
+  const lessons = sanitizeLessons(b.lessons);
+  if (lessons) update.lessons = lessons;
+  if (Array.isArray(b.modules)) update.modules = b.modules.slice(0, 40);
+  if (Array.isArray(b.labs)) update.labs = b.labs.slice(0, 40);
+  if (b.capstoneProject !== undefined) update.capstoneProject = b.capstoneProject;
+  if (b.instructor === null || mongoose.isValidObjectId(b.instructor)) update.instructor = b.instructor || null;
+  return update;
+}
 
 router.post('/change-password', async (req, res, next) => {
   try {
@@ -36,8 +103,16 @@ router.post('/change-password', async (req, res, next) => {
     const isMatch = await bcrypt.compare(currentPassword, user.passwordHash);
     if (!isMatch) return res.status(400).json({ error: 'Current password is incorrect.' });
     user.passwordHash = await bcrypt.hash(newPassword, 12);
+    // Invalidate every existing admin session after a credential change.
+    user.sessionVersion = (user.sessionVersion || 0) + 1;
     await user.save();
-    res.json({ success: true, message: 'Admin password changed successfully.' });
+    res.clearCookie('nexguard_session', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      path: '/'
+    });
+    res.json({ success: true, message: 'Admin password changed successfully. Please sign in again.' });
   } catch (e) {
     next(e);
   }
@@ -60,7 +135,7 @@ router.get('/overview', async (_req, res, next) => {
     }
     const [users, students, courses, publishedCourses, inquiries, openInquiries, research, publishedResearch, labs, publishedLabs] = await Promise.all([
       User.countDocuments(), User.countDocuments({ role: 'student' }), Course.countDocuments(), Course.countDocuments({ published: true }), Inquiry.countDocuments(), Inquiry.countDocuments({ status: { $ne: 'closed' } }), Research.countDocuments(), Research.countDocuments({ status: 'published' }), Lab.countDocuments(), Lab.countDocuments({ published: true })
-    ]); res.json({ users: users + 1, students, courses, publishedCourses, inquiries, openInquiries, research, publishedResearch, labs, publishedLabs });
+    ]); res.json({ users, students, courses, publishedCourses, inquiries, openInquiries, research, publishedResearch, labs, publishedLabs });
   } catch (e) {
     res.json({
       users: getAllDemoUsers().length,
@@ -133,7 +208,7 @@ router.get('/bootstrap', async (_req, res, next) => {
     ]);
 
     res.json({
-      overview: { ...overview, users: overview.users + 3 },
+      overview: { ...overview, users: overview.users + getAllDemoUsers().length },
       users: [...getAllDemoUsers(), ...users],
       courses,
       labs,
@@ -203,7 +278,15 @@ router.get('/inquiries', async (_req, res, next) => {
     res.json({ inquiries: fallbackInquiries });
   }
 });
-router.patch('/inquiries/:id', async (req, res, next) => { try { if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid inquiry.' }); if (!['new', 'in_review', 'closed'].includes(req.body?.status)) return res.status(400).json({ error: 'Invalid inquiry status.' }); const inquiry = await Inquiry.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true, runValidators: true }); if (!inquiry) return res.status(404).json({ error: 'Inquiry not found.' }); res.json({ inquiry }); } catch (e) { next(e); } });
+router.patch('/inquiries/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid inquiry.' });
+    if (!['new', 'in_review', 'closed'].includes(req.body?.status)) return res.status(400).json({ error: 'Invalid inquiry status.' });
+    const inquiry = await Inquiry.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true, runValidators: true });
+    if (!inquiry) return res.status(404).json({ error: 'Inquiry not found.' });
+    res.json({ inquiry });
+  } catch (e) { next(e); }
+});
 router.get('/courses', async (_req, res, next) => {
   try {
     if (mongoose.connection.readyState !== 1) {
@@ -214,8 +297,41 @@ router.get('/courses', async (_req, res, next) => {
     res.json({ courses: fallbackCourses });
   }
 });
-router.post('/courses', async (req, res, next) => { try { const b = req.body || {}; if (cleanText(b.title, 180).length < 3 || cleanText(b.summary, 500).length < 10) return res.status(400).json({ error: 'Course title and summary are required.' }); const course = await Course.create({ title: cleanText(b.title, 180), slug: safeSlug(b.slug || b.title), category: cleanText(b.category, 100) || 'General', level: ['Beginner', 'Intermediate', 'Advanced'].includes(b.level) ? b.level : 'Beginner', duration: cleanText(b.duration, 80) || 'Self-paced', summary: cleanText(b.summary, 500), thumbnail: cleanText(b.thumbnail, 2000), bannerImage: cleanText(b.bannerImage, 2000), lessons: Array.isArray(b.lessons) ? b.lessons.slice(0, 100) : [], published: Boolean(b.published), instructor: mongoose.isValidObjectId(b.instructor) ? b.instructor : null }); res.status(201).json({ course }); } catch (e) { if (e.code === 11000) return res.status(409).json({ error: 'A course with that slug already exists.' }); next(e); } });
-router.patch('/courses/:id', async (req, res, next) => { try { if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid course.' }); const b = req.body || {}, update = {}; for (const k of ['title', 'category', 'duration', 'summary', 'thumbnail', 'bannerImage']) if (typeof b[k] === 'string') update[k] = cleanText(b[k], k === 'summary' ? 500 : k === 'thumbnail' || k === 'bannerImage' ? 2000 : 180); if (typeof b.slug === 'string') update.slug = safeSlug(b.slug); if (['Beginner', 'Intermediate', 'Advanced'].includes(b.level)) update.level = b.level; if (typeof b.published === 'boolean') update.published = b.published; if (Array.isArray(b.lessons)) update.lessons = b.lessons.slice(0, 100); if (b.instructor === null || mongoose.isValidObjectId(b.instructor)) update.instructor = b.instructor || null; const course = await Course.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true }); if (!course) return res.status(404).json({ error: 'Course not found.' }); res.json({ course }); } catch (e) { if (e.code === 11000) return res.status(409).json({ error: 'That slug is already in use.' }); next(e); } });
+router.post('/courses', async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const payload = sanitizeCourseBody(b);
+    if ((payload.title || '').length < 3 || (payload.summary || '').length < 10) {
+      return res.status(400).json({ error: 'Course title and summary are required.' });
+    }
+    const course = await Course.create({
+      ...payload,
+      title: payload.title,
+      slug: safeSlug(b.slug || payload.title),
+      category: payload.category || 'General',
+      level: payload.level || 'Beginner',
+      duration: payload.duration || 'Self-paced',
+      published: Boolean(b.published),
+      instructor: mongoose.isValidObjectId(b.instructor) ? b.instructor : null
+    });
+    res.status(201).json({ course });
+  } catch (e) {
+    if (e.code === 11000) return res.status(409).json({ error: 'A course with that slug already exists.' });
+    next(e);
+  }
+});
+router.patch('/courses/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid course.' });
+    const update = sanitizeCourseBody(req.body || {});
+    const course = await Course.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true });
+    if (!course) return res.status(404).json({ error: 'Course not found.' });
+    res.json({ course });
+  } catch (e) {
+    if (e.code === 11000) return res.status(409).json({ error: 'That slug is already in use.' });
+    next(e);
+  }
+});
 router.delete('/courses/:id', async (req, res, next) => { try { if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid course.' }); await Course.findByIdAndDelete(req.params.id); await Enrollment.deleteMany({ course: req.params.id }); res.json({ message: 'Course and related enrollment records deleted.' }); } catch (e) { next(e); } });
 router.get('/services', async (_req, res, next) => {
   try {
@@ -374,6 +490,13 @@ router.patch('/orders/:id', async (req, res, next) => {
       .populate('user', 'name email')
       .lean();
     if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+    if (status === 'refunded') {
+      await revokeOrderEnrollments(order);
+    } else if (status === 'completed') {
+      await completeOrder(order._id, { paymentId: order.paymentId || `admin_${Date.now()}`, paymentMethod: order.paymentMethod || 'demo' });
+    }
+
     res.json({ order });
   } catch (e) { next(e); }
 });

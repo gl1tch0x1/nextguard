@@ -66,7 +66,7 @@ export default function AdminView({
   onSwitchTab
 }) {
   const { showToast } = useToast();
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, logout } = useAuth();
 
   // Overview internal subview: 'overview' | 'inquiries' | 'orders'
   const [subTab, setSubTab] = useState('overview');
@@ -184,10 +184,11 @@ export default function AdminView({
     setPwdLoading(true);
     try {
       await postJson('/auth/change-password', { currentPassword, newPassword });
-      showToast('Admin password successfully updated in database.', 'success');
+      showToast('Password updated. Sign in again with your new credentials.', 'success');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      await logout();
     } catch (err) {
       showToast(err.message || 'Failed to update administrator password.', 'error');
     } finally {
@@ -990,7 +991,7 @@ export default function AdminView({
                       </div>
                       <div className="ash-controls">
                         <div className="admin-filter-chips">
-                          {['all', 'new', 'reviewing', 'closed'].map((f) => (
+                          {['all', 'new', 'in_review', 'closed'].map((f) => (
                             <button
                               key={f}
                               type="button"
@@ -999,7 +1000,7 @@ export default function AdminView({
                             >
                               {f === 'all' ? `All (${inquiries.length})` :
                                f === 'new' ? `New (${newInquiriesCount})` :
-                               f === 'reviewing' ? `In Review (${inquiries.filter(i => i.status === 'reviewing').length})` :
+                               f === 'in_review' ? `In Review (${inquiries.filter(i => i.status === 'in_review').length})` :
                                `Closed (${inquiries.filter(i => i.status === 'closed').length})`}
                             </button>
                           ))}
@@ -1059,7 +1060,7 @@ export default function AdminView({
                                 </td>
                                 <td>
                                   <span className={`badge-status badge-${u.status}`}>
-                                    {u.status === 'new' ? 'New' : u.status === 'reviewing' ? 'In Review' : 'Closed'}
+                                    {u.status === 'new' ? 'New' : u.status === 'in_review' ? 'In Review' : 'Closed'}
                                   </span>
                                 </td>
                                 <td>
@@ -1374,7 +1375,7 @@ export default function AdminView({
                                 </td>
                                 <td>
                                   <span className={`badge-status badge-${inq.status}`}>
-                                    {inq.status === 'new' ? 'New' : inq.status === 'reviewing' ? 'In Review' : 'Closed'}
+                                    {inq.status === 'new' ? 'New' : inq.status === 'in_review' ? 'In Review' : 'Closed'}
                                   </span>
                                 </td>
                                 <td>

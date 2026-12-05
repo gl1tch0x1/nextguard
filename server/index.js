@@ -29,10 +29,11 @@ import ordersRouter from './routes/orders.js';
 import compression from 'compression';
 import { notFound, errorHandler } from './middleware/notFound.js';
 import { verifyCsrfHeader } from './middleware/auth.js';
+import { stripeWebhookHandler } from './lib/payments.js';
 
 const app = express();
 const port = Number(process.env.PORT) || 5001;
-const origins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',').map(s => s.trim()).filter(Boolean);
+const origins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean);
 if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) throw new Error('Set JWT_SECRET to a random secret of at least 32 characters before production start.');
 app.use(compression());
 app.disable('x-powered-by');
@@ -40,13 +41,19 @@ app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'data:', 'https:', 'blob:'], scriptSrc: ["'self'"], connectSrc: ["'self'", ...origins], objectSrc: ["'none'"], frameAncestors: ["'none'"] } } }));
 app.use(cors({
   origin(origin, cb) {
-    if (!origin || origins.includes(origin) || origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:')) return cb(null, true);
+    if (!origin) return cb(null, true);
+    if (origins.includes(origin)) return cb(null, true);
+    const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+    if (isLocal && process.env.NODE_ENV !== 'production') return cb(null, true);
     return cb(null, false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'X-Requested-With']
 }));
+// Stripe needs the raw request body for signature verification, so mount it
+// before the JSON body parser.
+app.post('/api/payments/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), stripeWebhookHandler);
 app.use(express.json({ limit: '15mb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use(cookieParser());
@@ -55,6 +62,9 @@ app.use((req, res, next) => { req.requestId = crypto.randomUUID(); res.setHeader
 app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: process.env.NODE_ENV === 'production' ? 1200 : 5000, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.use('/api/auth/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.use('/api/auth/register', rateLimit({ windowMs: 60 * 60 * 1000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false }));
+app.use('/api/auth/forgot-password', rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false }));
+app.use('/api/auth/reset-password', rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false }));
+app.use('/api/orders', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.use('/api/assistant', rateLimit({ windowMs: 60 * 1000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.get('/api/health', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ status: 'ok', database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected', environment: process.env.NODE_ENV || 'development', timestamp: new Date().toISOString() }); });
 app.get('/api/ready', (_req, res) => { const ready = mongoose.connection.readyState === 1; res.status(ready ? 200 : 503).json({ ready, database: ready ? 'connected' : 'disconnected' }); });

@@ -10,6 +10,9 @@ const orderSchema = new mongoose.Schema({
     slug: { type: String, required: true }
   }],
   totalAmount: { type: Number, required: true },
+  originalAmount: { type: Number },
+  discountAmount: { type: Number, default: 0 },
+  promoCode: { type: String, default: '' },
   currency: { type: String, default: 'USD' },
   status: { 
     type: String, 

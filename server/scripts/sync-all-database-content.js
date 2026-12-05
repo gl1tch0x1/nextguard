@@ -18,7 +18,7 @@ const rootDir = path.resolve(__dirname, '../..');
 
 const mongoUri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/nexguard';
 const adminEmail = (process.env.ADMIN_EMAIL || 'admin@nexguard.io').trim().toLowerCase();
-const adminPassword = process.env.ADMIN_PASSWORD || 'nextguard.io';
+const adminPassword = process.env.ADMIN_PASSWORD || '';
 const adminName = process.env.ADMIN_NAME || 'Nexguard Administrator';
 
 async function syncAll() {
@@ -26,9 +26,8 @@ async function syncAll() {
   await mongoose.connect(mongoUri);
 
   try {
-    // 1. ENSURE ADMINISTRATOR EXISTS (admin@nexguard.io / nextguard.io)
+    // 1. ENSURE ADMINISTRATOR EXISTS
     // NOTE: This no longer purges existing users or resets passwords
-    const passwordHash = await bcrypt.hash(adminPassword, 12);
     let admin = await User.findOne({ email: adminEmail });
     if (admin) {
       // Only update if admin is not already an administrator
@@ -41,10 +40,13 @@ async function syncAll() {
         console.log(`[AUTH] Admin already exists: ${adminEmail}`);
       }
     } else {
+      if (!adminPassword || adminPassword.length < 8) {
+        throw new Error('Set ADMIN_PASSWORD (at least 8 characters) to create the initial administrator.');
+      }
       admin = await User.create({
         name: adminName,
         email: adminEmail,
-        passwordHash,
+        passwordHash: await bcrypt.hash(adminPassword, 12),
         role: 'administrator',
         active: true
       });

@@ -127,9 +127,7 @@ export default function Platform({ onClose, initialCourse = null }) {
           apiRequest('/admin/research').then((d) => setResearch(d.research || [])),
           apiRequest('/admin/orders').then((d) => setOrders(d.orders || [])),
           apiRequest('/admin/stats/orders').then((d) => {
-            if (overview) {
-              setOverview({ ...overview, orderStats: d });
-            }
+            setOverview((prev) => ({ ...(prev || {}), orderStats: d }));
           })
         );
       }
@@ -155,6 +153,26 @@ export default function Platform({ onClose, initialCourse = null }) {
     }
   }, [user, refresh]);
 
+  // Reconcile a Stripe checkout that returned to the app before the webhook
+  // was processed. This is a no-op for demo checkouts.
+  useEffect(() => {
+    if (!user) return;
+    const pendingOrder = localStorage.getItem('nexguard_pending_order');
+    if (!pendingOrder) return;
+    let cancelled = false;
+    postJson(`/orders/${pendingOrder}/confirm`, {})
+      .then((data) => {
+        if (cancelled || !data?.paid) return;
+        localStorage.removeItem('nexguard_pending_order');
+        showToast('Payment confirmed. Your enrollment is active.', 'success');
+        refresh();
+      })
+      .catch(() => {
+        // Keep the id for a later retry; the webhook may still complete it.
+      });
+    return () => { cancelled = true; };
+  }, [user, refresh, showToast]);
+
   // Open initial course if requested from landing page
   useEffect(() => {
     if (initialCourse && user) {
@@ -177,7 +195,7 @@ export default function Platform({ onClose, initialCourse = null }) {
   const openCourse = async (course) => {
     try {
       const data = await apiRequest(`/lms/courses/${course._id}`);
-      setActiveCourse(data.course);
+      setActiveCourse({ ...data.course, enrollment: data.enrollment || null });
       setTab('course');
     } catch (err) {
       showToast(err.message || 'Unable to open course syllabus.', 'error');
@@ -191,9 +209,50 @@ export default function Platform({ onClose, initialCourse = null }) {
       showToast('Lesson marked complete.', 'success');
       await refresh();
       const updated = await apiRequest(`/lms/courses/${activeCourse._id}`);
-      setActiveCourse(updated.course);
+      setActiveCourse({ ...updated.course, enrollment: updated.enrollment || null });
     } catch (err) {
       showToast(err.message || 'Could not update lesson progress.', 'error');
+    }
+  };
+
+  // Issue and print a verifiable completion certificate.
+  const downloadCertificate = async (course) => {
+    const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+    try {
+      const data = await apiRequest(`/lms/courses/${course._id}/certificate`);
+      const cert = data.certificate;
+      const verifyUrl = `${window.location.origin}${cert.verificationUrl}`;
+      const printWindow = window.open('', '_blank');
+      if (!printWindow) {
+        showToast('Allow pop-ups to print your certificate.', 'error');
+        return;
+      }
+      printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Nexguard Certificate ${escape(cert.id)}</title>
+        <style>
+          body{font-family:Georgia,serif;margin:0;padding:48px;color:#0f172a;background:#fff}
+          .cert{border:10px solid #0f172a;padding:56px;text-align:center;max-width:820px;margin:0 auto}
+          h1{font-size:30px;letter-spacing:3px;margin:0 0 8px}
+          h2{font-size:22px;margin:36px 0 8px}
+          .name{font-size:38px;font-weight:700;margin:18px 0;border-bottom:2px solid #0f172a;display:inline-block;padding:0 24px 8px}
+          .meta{color:#475569;font-size:13px;margin-top:34px;word-break:break-all}
+          .sig{margin-top:44px;font-style:italic}
+        </style></head><body onload="window.print()">
+        <div class="cert">
+          <h1>NEXGUARD SECURITY ACADEMY</h1>
+          <p>Certificate of Completion</p>
+          <h2>This certifies that</h2>
+          <div class="name">${escape(cert.recipient)}</div>
+          <h2>has successfully completed</h2>
+          <p style="font-size:20px;font-weight:700">${escape(cert.courseTitle)}</p>
+          <p>Issued ${new Date(cert.issuedAt).toLocaleDateString()}</p>
+          <div class="sig">Nexguard Academic Directorate</div>
+          <p class="meta">Certificate ID: ${escape(cert.id)}<br>Verification: ${escape(verifyUrl)}<br>SHA-256: ${escape(cert.verificationHash)}</p>
+        </div></body></html>`);
+      printWindow.document.close();
+    } catch (err) {
+      showToast(err.message || 'Certificate is not available yet.', 'error');
     }
   };
 
@@ -542,15 +601,18 @@ export default function Platform({ onClose, initialCourse = null }) {
                   enrollments={enrollments}
                   onEnroll={enroll}
                   onOpenCourse={openCourse}
+                  onCertificate={downloadCertificate}
                 />
               )}
 
               {tab === 'course' && activeCourse && (
                 <CourseDetailView
                   course={activeCourse}
+                  enrollment={activeCourse.enrollment}
                   onBack={() => setTab('learning')}
                   onCompleteLesson={completeLesson}
                   onQuizCompleted={refresh}
+                  onCertificate={downloadCertificate}
                 />
               )}
 

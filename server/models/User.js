@@ -11,7 +11,7 @@ const userSchema = new mongoose.Schema({
   resetPasswordExpires: { type: Date, select: false },
   sessionVersion: { type: Number, default: 0 },
   aiUsage: { day: { type: String, default: '' }, requests: { type: Number, default: 0 }, tokensApprox: { type: Number, default: 0 } }
-}, { timestamps: true, versionKey: false, strict: false });
+}, { timestamps: true, versionKey: false });
 
 userSchema.index({ role: 1, active: 1 });
 export default mongoose.model('User', userSchema);

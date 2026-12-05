@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Trash2,
@@ -45,6 +45,7 @@ export default function WishlistCartDrawer({ onOpenPlatform, onOpenContact }) {
   const [discountPercent, setDiscountPercent] = useState(0);
   const [promoApplied, setPromoApplied] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const panelRef = useRef(null);
 
   // Sync drawer tab with whichever was opened
   useEffect(() => {
@@ -62,15 +63,46 @@ export default function WishlistCartDrawer({ onOpenPlatform, onOpenContact }) {
     setIsCartOpen(false);
   };
 
-  // Close on Escape key
+  // Trap focus inside the drawer, close on Escape, and restore focus on close.
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen) {
+    if (!isOpen) return undefined;
+    const previouslyFocused = document.activeElement;
+    const panel = panelRef.current;
+    const getFocusable = () => Array.from(
+      panel?.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') || []
+    ).filter((el) => !el.disabled && el.offsetParent !== null);
+
+    const focusTimer = setTimeout(() => {
+      const [first] = getFocusable();
+      first?.focus();
+    }, 0);
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
         handleClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const nodes = getFocusable();
+      if (nodes.length === 0) return;
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      document.removeEventListener('keydown', onKeyDown);
+      previouslyFocused?.focus?.();
+    };
   }, [isOpen]);
 
   // Lock body scroll when drawer is open
@@ -120,7 +152,7 @@ export default function WishlistCartDrawer({ onOpenPlatform, onOpenContact }) {
       // Convert cart items to order format
       const orderItems = cart.map(item => ({
         type: 'course',
-        itemId: item.id || item.slug, // Will be validated on server
+        itemId: item.courseId || item._id || item.id || item.slug, // validated on server
         title: item.title,
         price: item.price,
         slug: item.slug
@@ -128,10 +160,23 @@ export default function WishlistCartDrawer({ onOpenPlatform, onOpenContact }) {
 
       const response = await apiRequest('/orders', {
         method: 'POST',
-        body: JSON.stringify({ items: orderItems })
+        body: JSON.stringify({
+          items: orderItems,
+          promoCode: promoApplied ? promoCode.trim().toUpperCase() : ''
+        })
       });
 
+      if (response.requiresPayment && response.checkoutUrl) {
+        if (response.order?._id) {
+          localStorage.setItem('nexguard_pending_order', response.order._id);
+        }
+        showToast('Redirecting to secure checkout…', 'info');
+        window.location.href = response.checkoutUrl;
+        return;
+      }
+
       if (response.order && response.order.status === 'completed') {
+        localStorage.removeItem('nexguard_pending_order');
         showToast('Enrollment order verified! Generating syllabus & lab access tokens...', 'success');
         clearCart();
         handleClose();
@@ -145,7 +190,7 @@ export default function WishlistCartDrawer({ onOpenPlatform, onOpenContact }) {
           window.location.hash = '#platform';
         }
       } else {
-        throw new Error('Order processing failed');
+        throw new Error(response.message || 'Order processing failed');
       }
     } catch (error) {
       console.error('Checkout error:', error);
@@ -158,9 +203,10 @@ export default function WishlistCartDrawer({ onOpenPlatform, onOpenContact }) {
   if (!isOpen) return null;
 
   return (
-    <div className="drawer-overlay" onClick={handleClose} aria-modal="true" role="dialog">
+    <div className="drawer-overlay" onClick={handleClose} aria-modal="true" role="dialog" aria-label="Shopping cart and wishlist">
       <div
         className="drawer-panel"
+        ref={panelRef}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drawer Header */}

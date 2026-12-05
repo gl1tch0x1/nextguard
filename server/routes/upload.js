@@ -3,11 +3,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadsDir = path.resolve(__dirname, '../uploads');
+const MAX_BYTES = 15 * 1024 * 1024;
+const ALLOWED_IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp', 'gif', 'avif', 'tiff']);
 
 // Ensure uploads directory exists
 fs.mkdir(uploadsDir, { recursive: true }).catch(err => {
@@ -38,171 +41,165 @@ function isPrivateIP(hostname) {
   return privatePatterns.some(pattern => pattern.test(hostname));
 }
 
-// Security: Validate URL is safe to fetch
 function validateUrl(url) {
   try {
     const parsed = new URL(url);
-    
-    // Only allow HTTPS
     if (parsed.protocol !== 'https:') {
       return { valid: false, error: 'Only HTTPS URLs are allowed' };
     }
-    
-    // Check against allowed domains
     const hostname = parsed.hostname.toLowerCase();
     if (!ALLOWED_DOMAINS.has(hostname) && !hostname.endsWith('.googleusercontent.com')) {
       return { valid: false, error: 'Domain not in allowed list' };
     }
-    
-    // Block private IPs
     if (isPrivateIP(hostname)) {
       return { valid: false, error: 'Private IP addresses are not allowed' };
     }
-    
     return { valid: true };
-  } catch (e) {
+  } catch {
     return { valid: false, error: 'Invalid URL format' };
   }
 }
 
 /**
- * Extract Google Drive file ID from various link formats
+ * Fetch a remote image while validating every redirect hop. This prevents an
+ * allowlisted host from redirecting the request to an internal address (SSRF).
  */
-function extractGoogleDriveFileId(url) {
-  if (!url || typeof url !== 'string') return null;
-  const clean = url.trim();
-  
-  // Format 1: https://drive.google.com/file/d/FILE_ID/view...
-  const match1 = clean.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-  if (match1) return match1[1];
-  
-  // Format 2: https://drive.google.com/open?id=FILE_ID or uc?id=FILE_ID
-  const match2 = clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  if (match2) return match2[1];
-  
-  // Format 3: https://drive.google.com/thumbnail?id=FILE_ID
-  const match3 = clean.match(/\/thumbnail\?id=([a-zA-Z0-9_-]+)/);
-  if (match3) return match3[1];
+async function safeFetchImage(url) {
+  let current = url;
+  for (let hop = 0; hop < 4; hop += 1) {
+    const validation = validateUrl(current);
+    if (!validation.valid) throw new Error(validation.error);
 
-  return null;
+    const response = await fetch(current, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10000),
+      headers: { Accept: 'image/*' }
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) throw new Error('Remote image redirect had no target.');
+      current = new URL(location, current).toString();
+      continue;
+    }
+
+    if (!response.ok) throw new Error(`Remote image request failed with status ${response.status}.`);
+
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    if (contentType && !contentType.startsWith('image/')) {
+      throw new Error('Remote URL did not return an image.');
+    }
+
+    const arrayBuffer = await response.arrayBuffer();
+    return Buffer.from(arrayBuffer);
+  }
+  throw new Error('Too many redirects while fetching the image.');
 }
 
 /**
- * Convert Google Drive link to direct high-res streamable URL
+ * Validate and normalize image bytes. Rejects anything that is not a real
+ * raster image, strips metadata, and stores a bounded-size WebP.
  */
+async function normalizeImage(buffer) {
+  if (!buffer || buffer.length === 0) throw new Error('Image payload is empty.');
+  if (buffer.length > MAX_BYTES) throw new Error('Image size exceeds 15MB limit.');
+
+  let metadata;
+  try {
+    metadata = await sharp(buffer, { limitInputPixels: 50_000_000 }).metadata();
+  } catch {
+    throw new Error('The uploaded file is not a valid image.');
+  }
+  if (!metadata?.format || !ALLOWED_IMAGE_FORMATS.has(metadata.format)) {
+    throw new Error('Unsupported image format.');
+  }
+
+  return sharp(buffer, { limitInputPixels: 50_000_000 })
+    .rotate()
+    .resize({ width: 1920, height: 1920, fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: 82 })
+    .toBuffer();
+}
+
+function extractGoogleDriveFileId(url) {
+  if (!url || typeof url !== 'string') return null;
+  const clean = url.trim();
+  const match1 = clean.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (match1) return match1[1];
+  const match2 = clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (match2) return match2[1];
+  const match3 = clean.match(/\/thumbnail\?id=([a-zA-Z0-9_-]+)/);
+  if (match3) return match3[1];
+  return null;
+}
+
 function getGoogleDriveDirectUrl(fileId) {
   return `https://drive.google.com/thumbnail?id=${fileId}&sz=w1600`;
 }
 
+async function storeWebp(buffer, prefix) {
+  const normalized = await normalizeImage(buffer);
+  const cleanPrefix = String(prefix || 'asset').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30) || 'img';
+  const fileName = `${cleanPrefix}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.webp`;
+  await fs.writeFile(path.join(uploadsDir, fileName), normalized);
+  return { fileName, size: normalized.length };
+}
+
 /**
  * POST /api/upload
- * Accepts base64 webp payload or remote image URL (including Google Drive)
- * Stores as compressed .webp file and returns accessible URL.
- * Restricted to administrators and instructors to prevent SSRF abuse.
+ * Accepts a base64 data URL or a remote image URL (including Google Drive).
+ * Restricted to administrators and instructors.
  */
 router.post('/', requireAuth, requireRole('administrator', 'instructor'), async (req, res, next) => {
   try {
     const { image, url, name = 'asset' } = req.body || {};
 
-    // 1. Process Google Drive URL or External URL
     if (url && typeof url === 'string') {
       const gDriveId = extractGoogleDriveFileId(url);
-      
-      if (gDriveId) {
-        // Fetch from Google Drive thumbnail API
-        const directUrl = getGoogleDriveDirectUrl(gDriveId);
-        try {
-          const fetchRes = await fetch(directUrl, {
-            redirect: 'follow',
-            signal: AbortSignal.timeout(10000) // 10 second timeout
-          });
-          if (fetchRes.ok) {
-            const buffer = Buffer.from(await fetchRes.arrayBuffer());
-            // Validate file size
-            if (buffer.length > 15 * 1024 * 1024) {
-              return res.status(400).json({ error: 'Image size exceeds 15MB limit.' });
-            }
-            const fileName = `gdrive_${gDriveId}_${Date.now()}.webp`;
-            const filePath = path.join(uploadsDir, fileName);
-            await fs.writeFile(filePath, buffer);
-            return res.status(201).json({
-              url: `/uploads/${fileName}`,
-              format: 'webp',
-              size: buffer.length,
-              source: 'google-drive'
-            });
-          }
-        } catch (fetchErr) {
-          console.warn('[UPLOAD] Direct Google Drive download failed, returning direct streamable URL:', fetchErr.message);
-        }
-
-        // Fallback: Return verified high-res direct Google Drive stream URL
-        return res.status(200).json({
-          url: directUrl,
-          format: 'webp',
-          source: 'google-drive-direct'
-        });
-      }
-
-      // Standard public URL: validate and fetch
-      const validation = validateUrl(url);
-      if (!validation.valid) {
-        return res.status(400).json({ error: validation.error });
-      }
+      const target = gDriveId ? getGoogleDriveDirectUrl(gDriveId) : url;
 
       try {
-        const fetchRes = await fetch(url, {
-          redirect: 'follow',
-          signal: AbortSignal.timeout(10000) // 10 second timeout
+        const buffer = await safeFetchImage(target);
+        const stored = await storeWebp(buffer, gDriveId ? `gdrive_${gDriveId}` : 'ext');
+        return res.status(201).json({
+          url: `/uploads/${stored.fileName}`,
+          format: 'webp',
+          size: stored.size,
+          source: gDriveId ? 'google-drive' : 'external-url'
         });
-        if (fetchRes.ok) {
-          const buffer = Buffer.from(await fetchRes.arrayBuffer());
-          // Validate file size
-          if (buffer.length > 15 * 1024 * 1024) {
-            return res.status(400).json({ error: 'Image size exceeds 15MB limit.' });
-          }
-          const fileName = `ext_${crypto.randomBytes(6).toString('hex')}_${Date.now()}.webp`;
-          const filePath = path.join(uploadsDir, fileName);
-          await fs.writeFile(filePath, buffer);
-          return res.status(201).json({
-            url: `/uploads/${fileName}`,
+      } catch (fetchErr) {
+        // For Google Drive, fall back to the direct stream URL only when the
+        // URL itself passed our allowlist validation.
+        if (gDriveId) {
+          console.warn('[UPLOAD] Google Drive fetch failed:', fetchErr.message);
+          return res.status(200).json({
+            url: target,
             format: 'webp',
-            size: buffer.length,
-            source: 'external-url'
+            source: 'google-drive-direct'
           });
         }
-      } catch {
-        return res.status(400).json({ error: 'Failed to fetch external URL.' });
+        return res.status(400).json({ error: fetchErr.message || 'Failed to fetch external URL.' });
       }
     }
 
-    // 2. Process Base64 WebP image data
     if (!image || typeof image !== 'string') {
-      return res.status(400).json({ error: 'Provide a valid image data payload or Google Drive / web URL.' });
+      return res.status(400).json({ error: 'Provide a valid image data payload or remote image URL.' });
     }
 
-    // Extract base64 content
-    const base64Data = image.replace(/^data:image\/[a-z0-9-+]+;base64,/i, '');
+    const base64Data = image.replace(/^data:image\/[a-z0-9.+-]+;base64,/i, '');
     const buffer = Buffer.from(base64Data, 'base64');
+    const stored = await storeWebp(buffer, name);
 
-    if (buffer.length === 0 || buffer.length > 15 * 1024 * 1024) {
-      return res.status(400).json({ error: 'Image must be non-empty and under 15MB.' });
-    }
-
-    const cleanPrefix = String(name || 'asset').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30);
-    const uniqueSuffix = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-    const fileName = `${cleanPrefix || 'img'}_${uniqueSuffix}.webp`;
-    const filePath = path.join(uploadsDir, fileName);
-
-    await fs.writeFile(filePath, buffer);
-
-    res.status(201).json({
-      url: `/uploads/${fileName}`,
+    return res.status(201).json({
+      url: `/uploads/${stored.fileName}`,
       format: 'webp',
-      size: buffer.length,
-      fileName
+      size: stored.size,
+      fileName: stored.fileName
     });
   } catch (err) {
+    if (/not a valid image|Unsupported image format|Image payload is empty|exceeds 15MB/i.test(err.message)) {
+      return res.status(400).json({ error: err.message });
+    }
     next(err);
   }
 });

@@ -10220,6 +10220,34 @@ button {
     filter: none;
 }
 
+/* CSS-only chromatic aberration glitch (no JS animation library required) */
+.glitch-hover-css {
+    position: relative;
+}
+
+.glitch-hover-css:hover {
+    animation: nexguard-hover-glitch 0.42s steps(2, end) 1;
+    text-shadow:
+        1px 0 rgba(56, 189, 248, 0.85),
+        -1px 0 rgba(186, 255, 102, 0.8);
+}
+
+@keyframes nexguard-hover-glitch {
+    0% { transform: translate3d(0, 0, 0); text-shadow: 1px 0 rgba(56, 189, 248, 0.85), -1px 0 rgba(186, 255, 102, 0.8); }
+    20% { transform: translate3d(-1px, 1px, 0); text-shadow: 2px 0 rgba(56, 189, 248, 0.7), -2px 0 rgba(255, 77, 109, 0.7); }
+    40% { transform: translate3d(1px, -1px, 0); text-shadow: -2px 0 rgba(186, 255, 102, 0.75), 2px 0 rgba(56, 189, 248, 0.75); }
+    60% { transform: translate3d(-1px, 0, 0); text-shadow: 1px 0 rgba(255, 77, 109, 0.65), -1px 0 rgba(56, 189, 248, 0.65); }
+    80% { transform: translate3d(1px, 1px, 0); text-shadow: 2px 0 rgba(56, 189, 248, 0.6), -2px 0 rgba(186, 255, 102, 0.6); }
+    100% { transform: translate3d(0, 0, 0); text-shadow: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .glitch-hover-css:hover {
+        animation: none;
+        text-shadow: none;
+    }
+}
+
 /* =========================================================
    SHADCN UI & ANIMATE UI COMPONENT SUITE
    - Built to Shadcn UI token ergonomics

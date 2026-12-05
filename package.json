@@ -10,7 +10,8 @@
     "start": "npm start --workspace server",
     "seed:admin": "npm run seed:admin --workspace server",
     "seed:content": "npm run seed:content --workspace server",
-    "test": "node test-suite.js"
+    "test": "node test-suite.js",
+    "test:smoke": "node server/scripts/smoke-test.js"
   },
   "devDependencies": { "concurrently": "^9.1.2" }
 }

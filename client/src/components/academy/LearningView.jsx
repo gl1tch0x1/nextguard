@@ -1,11 +1,12 @@
 import React from 'react';
-import { BookOpen, ArrowUpRight, Plus } from 'lucide-react';
+import { BookOpen, ArrowUpRight, Plus, Award } from 'lucide-react';
 
 export default function LearningView({
   courses = [],
   enrollments = [],
   onEnroll,
-  onOpenCourse
+  onOpenCourse,
+  onCertificate
 }) {
   return (
     <>
@@ -34,9 +35,16 @@ export default function LearningView({
               </div>
 
               {enrollment ? (
-                <button onClick={() => onOpenCourse(enrollment.course || c)}>
-                  Continue <ArrowUpRight size={13} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} />
-                </button>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button onClick={() => onOpenCourse(enrollment.course || c)}>
+                    Continue <ArrowUpRight size={13} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} />
+                  </button>
+                  {(enrollment.progress || 0) >= 100 && onCertificate && (
+                    <button onClick={() => onCertificate(enrollment.course || c)}>
+                      Certificate <Award size={13} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} />
+                    </button>
+                  )}
+                </div>
               ) : c._id ? (
                 <button onClick={() => onEnroll(c)}>
                   Enroll <Plus size={13} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: '3px' }} />

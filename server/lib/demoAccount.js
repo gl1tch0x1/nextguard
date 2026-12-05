@@ -1,8 +1,12 @@
 // Demo Virtual Account Handler
 // Credentials and identities are verified directly from process.env and NOT stored in MongoDB.
-// Demo accounts are DISABLED in production for security.
+// Demo accounts are disabled in production unless explicitly enabled.
 
-const isDevelopment = process.env.NODE_ENV !== 'production';
+function demosEnabled() {
+  if (process.env.ENABLE_DEMO_ACCOUNTS === 'true') return true;
+  if (process.env.ENABLE_DEMO_ACCOUNTS === 'false') return false;
+  return process.env.NODE_ENV !== 'production';
+}
 
 export const DEMO_ADMIN_ID = '000000000000000000000001';
 export const DEMO_INSTRUCTOR_ID = '000000000000000000000002';
@@ -12,7 +16,7 @@ export const DEMO_STUDENT_ID = '000000000000000000000003';
 export const DEMO_USER_ID = DEMO_ADMIN_ID;
 
 export function getAllDemoUsers() {
-  if (!isDevelopment) {
+  if (!demosEnabled()) {
     return [];
   }
   
@@ -61,18 +65,20 @@ export function getDemoUser(idOrRole) {
 }
 
 export function findDemoUserByCredentials(email, password) {
-  if (!isDevelopment || !email || !password) return null;
+  if (!demosEnabled() || !email || !password) return null;
   const cleanEmail = String(email).trim().toLowerCase();
   const inputPassword = String(password);
 
   const adminEmail = (process.env.DEMO_ADMIN_EMAIL || process.env.DEMO_EMAIL || 'demo@nexguard.io').trim().toLowerCase();
-  const adminPassword = String(process.env.DEMO_ADMIN_PASSWORD || process.env.DEMO_PASSWORD || 'nextguard.io');
+  // Never fall back to a well-known default password in production.
+  const defaultPassword = process.env.NODE_ENV === 'production' ? '' : 'nextguard.io';
+  const adminPassword = String(process.env.DEMO_ADMIN_PASSWORD || process.env.DEMO_PASSWORD || defaultPassword);
 
   const instructorEmail = (process.env.DEMO_INSTRUCTOR_EMAIL || 'instructor@nexguard.io').trim().toLowerCase();
-  const instructorPassword = String(process.env.DEMO_INSTRUCTOR_PASSWORD || 'nextguard.io');
+  const instructorPassword = String(process.env.DEMO_INSTRUCTOR_PASSWORD || defaultPassword);
 
   const studentEmail = (process.env.DEMO_STUDENT_EMAIL || 'student@nexguard.io').trim().toLowerCase();
-  const studentPassword = String(process.env.DEMO_STUDENT_PASSWORD || 'nextguard.io');
+  const studentPassword = String(process.env.DEMO_STUDENT_PASSWORD || defaultPassword);
 
   const legacyAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
   const legacyAdminPassword = String(process.env.ADMIN_PASSWORD || '');
@@ -98,7 +104,7 @@ export function isDemoCredentials(email, password) {
 }
 
 export function isDemoUserId(id) {
-  if (!id) return false;
+  if (!id || !demosEnabled()) return false;
   const str = String(id);
   return str === DEMO_ADMIN_ID || str === DEMO_INSTRUCTOR_ID || str === DEMO_STUDENT_ID;
 }
